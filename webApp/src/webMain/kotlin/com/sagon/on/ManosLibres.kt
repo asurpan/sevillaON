@@ -32,7 +32,7 @@ object ManosLibres {
                 var constraints = { 
                     audio: { 
                         echoCancellation: true, 
-                        noiseSuppression: false, 
+                        noiseSuppression: true, 
                         autoGainControl: true, 
                         channelCount: 1 
                     } 
@@ -52,11 +52,11 @@ object ManosLibres {
                     if (window.app.ctx.state !== 'running') window.app.ctx.resume();
                     var micSrc = window.app.ctx.createMediaStreamSource(stream);
                     var voiceFilter = window.app.ctx.createBiquadFilter();
-                    voiceFilter.type = "highpass"; voiceFilter.frequency.value = 150; 
+                    voiceFilter.type = "highpass"; voiceFilter.frequency.value = 120; voiceFilter.Q.value = 0.7;
                     var sensorGain = window.app.ctx.createGain();
-                    sensorGain.gain.value = 4.0; 
+                    sensorGain.gain.value = 1.8; 
                     var compressor = window.app.ctx.createDynamicsCompressor();
-                    compressor.threshold.value = -12; compressor.ratio.value = 8;
+                    compressor.threshold.value = -18; compressor.knee.value = 12; compressor.ratio.value = 3.5; compressor.attack.value = 0.01; compressor.release.value = 0.2;
                     window.app.micAnalyser = window.app.ctx.createAnalyser();
                     window.app.micAnalyser.fftSize = 256;
                     micSrc.connect(voiceFilter);
@@ -66,7 +66,7 @@ object ManosLibres {
                     
                     // 🚀 VOICE BOOST FINAL: Nivel de potencia limpio sin saturación antes de enviar a la red
                     var voiceBoost = window.app.ctx.createGain();
-                    voiceBoost.gain.value = 1.2; 
+                    voiceBoost.gain.value = 1.15; 
                     compressor.connect(voiceBoost);
 
                     window.app.voiceBoost = voiceBoost;
@@ -74,6 +74,7 @@ object ManosLibres {
                     if (window.app.moniGainNode) try { voiceBoost.connect(window.app.moniGainNode); } catch(e){}
                     if (window.app.txGate) try { voiceBoost.connect(window.app.txGate); } catch(e){}
                     if (window.app.masterRecordBus) try { voiceBoost.connect(window.app.masterRecordBus); } catch(e){}
+                    if (window.updatePeerSenders) try { window.updatePeerSenders(); } catch(e){}
                     
                     return true;
                 }).catch(function(err) { window.app.isRequestingMic = false; return false; });

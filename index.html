@@ -554,6 +554,12 @@
             setTimeout(removeLoader, 1200);
 
             document.body.appendChild(script);
+
+            if (!isFile && 'serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                    navigator.serviceWorker.register('./sw.js').catch(function() {});
+                });
+            }
         })();
     </script>
 

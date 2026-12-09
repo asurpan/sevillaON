@@ -124,7 +124,7 @@ val CITY_CHANNELS = mapOf(
     "🇪🇨 ECUADOR" to 19, "🇪🇨 QUITO" to 19, "🇺🇾 URUGUAY" to 20, "🇺🇾 MONTEVIDEO" to 20,
     "🇵🇾 PARAGUAY" to 21, "🇵🇾 ASUNCIÓN" to 21, "🇧🇴 BOLIVIA" to 22, "🇧🇴 LA PAZ" to 22,
     "🇵🇷 PUERTO RICO" to 23, "🇩🇴 REPÚBLICA DOMINICANA" to 24, "🇨🇺 CUBA" to 25,
-    "🇬🇹 GUATEMALA" to 26, "🇨🇷 COSTA RICA" to 27, "🇵ⓐ PANAMÁ" to 28, "🇸🇻 EL SALVADOR" to 29,
+    "🇬🇹 GUATEMALA" to 26, "🇨🇷 COSTA RICA" to 27, "🇵🇦 PANAMÁ" to 28, "🇸🇻 EL SALVADOR" to 29,
     "🇭🇳 HONDURAS" to 30, "🇳🇮 NICARAGUA" to 31, "🇺🇸 ESTADOS UNIDOS (USA)" to 19,
     "🇺🇸 USA / CALIFORNIA" to 19, "🇺🇸 USA / MIAMI" to 19, "🇺🇸 USA / FLORIDA" to 19,
     "🇺🇸 USA / NEW YORK" to 19, "🇺🇸 USA / LOS ANGELES" to 19, "🇺🇸 USA / TEXAS" to 19,

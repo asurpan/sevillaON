@@ -131,24 +131,7 @@ actual fun showSystemNotification(title: String, message: String) {
 }
 
 actual fun tryOpenNativeApp() {
-    val win: dynamic = window
-    if (win == null || win.navigator == null || win.location == null) return
-
-    val userAgent = win.navigator.userAgent.toString().uppercase()
-    val currentUrl = win.location.href.toString()
-    
-    // 🔒 SI YA HAY UNA SESIÓN DE RADIO CONECTADA O ES LA APP NATIVA, NUNCA DESCONECTAR NI BORRAR
-    if (userAgent.contains("ONAIRSPAINNATIVE") || (win.app != null && win.app.sessionID != null)) {
-        return
-    }
-
-    // 🛡️ REGLA: Si se abre desde un teléfono Android, redirigir DIRECTAMENTE a la Google Play Store
-    if (userAgent.contains("ANDROID") && !currentUrl.contains("forceWeb=true")) {
-        try {
-            val playStoreUrl = "https://play.google.com/store/apps/details?id=com.sagon.on&pcampaignid=web_share"
-            win.location.href = playStoreUrl
-        } catch(e: dynamic) {}
-    }
+    // Mantener el acceso directo desde navegador/PWA sin expulsar al usuario a la tienda.
 }
 
 actual fun fetchTourismInfo(city: String, callback: (String?) -> Unit) {

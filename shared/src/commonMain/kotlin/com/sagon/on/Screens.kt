@@ -230,13 +230,13 @@ fun WelcomeScreen(
                         onConnect(null) 
                     } 
                 },
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp).wrapContentHeight(),
                 color = if (nick.trim().length >= 2) LuxeColors.Gold else LuxeColors.Gold.copy(0.4f),
                 shape = RoundedCornerShape(16.dp),
                 enabled = nick.trim().length >= 2
             ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("ENTRAR EN LA RADIO", fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, fontSize = 14.sp, color = Color.Black)
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Text("ENTRAR EN LA RADIO", fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, fontSize = 14.sp, color = Color.Black, textAlign = TextAlign.Center)
                 }
             }
 
@@ -683,11 +683,10 @@ fun RadioPanel(
                                                 onClick = {
                                                     onPlaySound("switch")
                                                     if (externalPtt) onMic(false, state.veteranPower)
-                                                    onStateChange(state.copy(isPttLatched = false, isScanning = false))
                                                     val curCh = CITY_CHANNELS[state.city.split("-")[0].uppercase()] ?: 1
                                                     val nextCh = if (curCh >= 40) 1 else curCh + 1
                                                     val nextCity = CITY_CHANNELS.entries.groupBy { it.value }.mapValues { it.value.first().key }[nextCh] ?: "SORIA"
-                                                    onStateChange(state.copy(city = nextCity, channel = nextCity))
+                                                    onStateChange(state.copy(isPttLatched = false, isScanning = false, city = nextCity, channel = nextCity))
                                                 },
                                                 onLongClick = { 
                                                     if (state.rfGain > state.squelch) {
@@ -794,11 +793,10 @@ fun RadioPanel(
                                                 onClick = {
                                                     onPlaySound("switch")
                                                     if (externalPtt) onMic(false, state.veteranPower)
-                                                    onStateChange(state.copy(isPttLatched = false, isScanning = false))
                                                     val curCh = CITY_CHANNELS[state.city.split("-")[0].uppercase()] ?: 1
                                                     val nextCh = if (curCh <= 1) 40 else curCh - 1
                                                     val nextCity = CITY_CHANNELS.entries.groupBy { it.value }.mapValues { it.value.first().key }[nextCh] ?: "SORIA"
-                                                    onStateChange(state.copy(city = nextCity, channel = nextCity))
+                                                    onStateChange(state.copy(isPttLatched = false, isScanning = false, city = nextCity, channel = nextCity))
                                                 },
                                                 onLongClick = { 
                                                     if (state.rfGain > state.squelch) {

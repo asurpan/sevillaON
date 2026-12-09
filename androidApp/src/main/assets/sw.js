@@ -6,7 +6,7 @@
  * en zonas de baja cobertura (Rutas de Montaña / Carreteras).
  */
 
-const CACHE_NAME = 'on-air-spain-v4';
+const CACHE_NAME = 'on-air-spain-v5';
 const MAP_CACHE = 'on-air-maps-v1';
 
 /* Recursos base para que la radio arranque sin internet */
@@ -15,15 +15,16 @@ const ASSETS_TO_CACHE = [
     './index.html',
     './manifest.json',
     './logo.png',
-    './webApp.js',
-    './version.json'
+    './webApp.js'
 ];
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(ASSETS_TO_CACHE);
+            return Promise.all(
+                ASSETS_TO_CACHE.map((asset) => cache.add(asset).catch(() => null))
+            );
         })
     );
 });
@@ -33,10 +34,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+    if (event.request.method !== 'GET') return;
     const url = new URL(event.request.url);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
     /* --- 🗺️ ESTRATEGIA PARA MAPAS (TILES) --- */
-    /* Capturamos peticiones a servidores de mapas (OSM, CartoDB, etc) */
     if (url.hostname.includes('tile.openstreetmap.org') ||
         url.hostname.includes('basemaps.cartocdn.com') ||
         url.hostname.includes('unpkg.com')) {
@@ -44,28 +46,32 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(
             caches.open(MAP_CACHE).then((cache) => {
                 return cache.match(event.request).then((response) => {
-                    /* Si está en caché, lo servimos inmediatamente (Velocidad rayo en ruta) */
                     if (response) return response;
 
-                    /* Si no está, lo descargamos y lo guardamos para el futuro */
                     return fetch(event.request).then((networkResponse) => {
-                        cache.put(event.request, networkResponse.clone());
+                        if (networkResponse && networkResponse.ok) {
+                            cache.put(event.request, networkResponse.clone());
+                        }
                         return networkResponse;
-                    }).catch(() => {
-                        /* Fallback silencioso si no hay red ni caché */
-                        return null;
-                    });
+                    }).catch(() => Response.error());
                 });
             })
         );
         return;
     }
 
+    if (url.origin !== self.location.origin) return;
+
     /* --- 📻 ESTRATEGIA PARA LA APP (NETWORK-FIRST) --- */
-    /* Aseguramos que la radio use siempre la última versión si hay red */
     event.respondWith(
-        fetch(event.request).catch(() => {
-            return caches.match(event.request);
+        fetch(event.request).then((networkResponse) => {
+            if (networkResponse && networkResponse.ok) {
+                const copy = networkResponse.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+            }
+            return networkResponse;
+        }).catch(() => {
+            return caches.match(event.request).then((cached) => cached || caches.match('./index.html') || Response.error());
         })
     );
 });

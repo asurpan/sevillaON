@@ -124,19 +124,47 @@ fun main() {
                 window.app.deviceID = deviceID;
                 window.app.sessionID = sessionID;
 
-                if (window.app.peer && !window.app.peer.destroyed) {
-                    if (window.app.peer.disconnected) window.app.peer.reconnect();
+                var oldPeerId = (window.app.peer && !window.app.peer.destroyed) ? window.app.peer.id : null;
+                if (window.app.peer && !window.app.peer.destroyed && oldPeerId === sessionID) {
+                    if (window.app.peer.disconnected) {
+                        try { window.app.peer.reconnect(); } catch(e){}
+                    }
                     return;
+                }
+                if (window.app.peer && !window.app.peer.destroyed && oldPeerId && oldPeerId !== sessionID) {
+                    console.log("🔄 Cambiando sesión de", oldPeerId, "a", sessionID);
+                    try {
+                        if (window.app.db) window.app.db.ref("users/" + oldPeerId).remove();
+                    } catch(e){}
+                    try {
+                        var oldCallKeys = Object.keys(window.app.activeCalls || {});
+                        for (var ci = 0; ci < oldCallKeys.length; ci++) {
+                            var oc = window.app.activeCalls[oldCallKeys[ci]];
+                            if (oc && oc.close) try { oc.close(); } catch(e){}
+                            delete window.app.activeCalls[oldCallKeys[ci]];
+                        }
+                    } catch(e){}
+                    try { window.app.peer.destroy(); } catch(e){}
+                    window.app.peer = null;
                 }
                 
                 console.log("🚀 Iniciando Radio (Pure-Link):", sessionID);
                 if (window.initAudio) window.initAudio();
                 
+                var initCity = localStorage.getItem("lastCity") || "SEVILLA";
+                var initChannel = localStorage.getItem("lastChannel") || initCity;
+                var initSubtone = localStorage.getItem("lastSubtone") || "0000";
+                window.app.currentCity = initCity;
+                window.app.currentChannel = initChannel;
+                window.app.currentSubtone = initSubtone;
+
                 if (window.app.db) {
                     window.app.db.ref("users/" + sessionID).set({
                         nick: cleanNick,
                         deviceId: deviceID,
-                        city: localStorage.getItem("lastCity") || "SEVILLA",
+                        city: initCity,
+                        channel: initChannel,
+                        subtone: initSubtone,
                         tx: false,
                         pwr: parseFloat(localStorage.getItem("vetPwr_" + cleanNick)) || 0.02,
                         roger: (localStorage.getItem("roger") === "true"),
@@ -147,10 +175,12 @@ fun main() {
                         deviceId: deviceID,
                         updatedAt: Date.now()
                     });
-                    window.app.currentCity = localStorage.getItem("lastCity") || "SEVILLA";
                     window.app.db.ref("users/" + sessionID).onDisconnect().remove();
 
-                    setInterval(function() {
+                    if (window.app.heartbeatTimer) {
+                        clearInterval(window.app.heartbeatTimer);
+                    }
+                    window.app.heartbeatTimer = setInterval(function() {
                         if(window.app.db && window.app.sessionID && window.app.sessionID !== "undefined") {
                             var updates = { lastSeen: Date.now() };
                             if (window.app.pttStateInternal) {
@@ -208,6 +238,15 @@ fun main() {
                         }
                     });
 
+                    window.app.peer.on('disconnected', function() {
+                        console.warn("⚠️ PeerJS desconectado de señalización, reconectando...");
+                        setTimeout(function() {
+                            if (window.app.peer && !window.app.peer.destroyed && window.app.peer.disconnected) {
+                                try { window.app.peer.reconnect(); } catch(e){}
+                            }
+                        }, 1500);
+                    });
+
                     window.app.peer.on('error', function(err) {
                         console.error("🛑 PeerJS Error:", err.type);
                         if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error' || err.type === 'socket-closed') {
@@ -226,8 +265,16 @@ fun main() {
 
                     window.app.peer.on("call", function(call) {
                         console.log("🚀 PeerJS: Recibiendo de:", call.peer);
+                        if (window.app.activeCalls[call.peer] && window.app.activeCalls[call.peer] !== call) {
+                            try { window.app.activeCalls[call.peer].close(); } catch(e){}
+                        }
+                        if (window.initAudio) try { window.initAudio(); } catch(e){}
                         window.app.activeCalls[call.peer] = call;
-                        call.answer(window.getStream());
+                        try {
+                            call.answer(window.getStream());
+                        } catch(e) {
+                            console.warn("Error al responder llamada:", e);
+                        }
                         if (window.setupCallStream) window.setupCallStream(call);
                     });
                 }
@@ -299,6 +346,9 @@ fun main() {
 
     ComposeViewport(root) {
         val radioState = remember { mutableStateOf(RadioPersistence.loadInitialState()) }
+        LaunchedEffect(Unit) {
+            RadioPersistence.saveState(radioState.value)
+        }
         LaunchedEffect(radioState.value.isBotEnabled) {
             if (win.app != null) {
                 win.app.isBotEnabled = radioState.value.isBotEnabled
@@ -457,7 +507,7 @@ fun main() {
                 try {
                     val list = mutableListOf<RemoteUser>()
                     val now = Date.now()
-                    val myCityBase = (win.app.currentCity as? String ?: "").split("-")[0]
+                    val myCityBase = ((win.app.currentCity as? String)?.takeIf { it.isNotBlank() } ?: radioState.value.city).split("-")[0]
                     val isInitialLoad = usersNotified.isEmpty()
                     val myNick = (win.app.nick as? String ?: "").trim().uppercase()
                     val mySessionID = (win.app.sessionID as? String ?: "")
@@ -466,8 +516,7 @@ fun main() {
                     if (users != null) {
                         val keys = js("Object").keys(users)
 
-                        // 🛡️ VERIFICACIÓN DE INDICATIVO ÚNICO EN RED (NO DUPLICADOS ACTIVOS EN DISTINTOS HARDWARES)
-                        var hasConflict = false
+                        // 🛡️ VERIFICACIÓN DE INDICATIVO ÚNICO EN RED (AVISO LIMITADO SIN BLOQUEAR LA SALA)
                         if (myNick.isNotEmpty() && mySessionID.isNotEmpty() && myNick != "RADIO" && myNick != "ANÓNIMO") {
                             for (i in 0 until (keys.length as Int)) {
                                 val k = keys[i] as String
@@ -477,84 +526,93 @@ fun main() {
                                 val lastSeen = (u.lastSeen as? Double ?: 0.0)
                                 if (otherDeviceId.isNotEmpty() && otherDeviceId == myDeviceID) continue
                                 if (k != mySessionID && otherNick == myNick && (now - lastSeen < 45000)) {
-                                    hasConflict = true
-                                    win.dispatch_nick_conflict(myNick)
+                                    val lastWarn = (win.lastConflictNotifyTime as? Double ?: 0.0)
+                                    if (now - lastWarn > 30000.0) {
+                                        win.lastConflictNotifyTime = now
+                                        win.dispatch_nick_conflict(myNick)
+                                    }
                                     break
                                 }
                             }
                         }
 
-                        if (!hasConflict) {
-                            for (i in 0 until (keys.length as Int)) {
-                                val k = keys[i] as String
-                                if (k == "undefined" || k.contains("undefined")) continue
-                                val u = users[k] ?: continue
-                                val userCityBase = (u.city as? String ?: "").split("-")[0]
-                                val userSubtone = (u.subtone as? String ?: "0000")
-                                val mySubtone = radioState.value.subtone
-                                if (k != win.app.sessionID && (myCityBase != userCityBase || mySubtone != userSubtone)) continue
-                                val isCallActive = (win.app != null && win.app.activeCalls != null && win.app.activeCalls[k] != null)
-                                if (now - (u.lastSeen as? Double ?: 0.0) > 45000 && !isCallActive) continue 
-                                if (!isCallActive && k != win.app.sessionID && mySessionID.isNotEmpty() && (mySessionID < k)) {
-                                    win.establishOutgoingCall(k)
-                                }
-                                
-                                val isMe = (k == win.app.sessionID)
-                                var isTransmitting = if (isMe) (win.app?.isTransmittingInternal == true) else (u.tx == true)
-                                
-                                // 🛡️ HARD-LOCK: CORTAFUEGOS MÁXIMO DE 60s PARA TRANSMISIONES REMOTAS
-                                if (win.remoteTxStartTimes == null) win.remoteTxStartTimes = js("{}")
-                                if (isTransmitting && !isMe) {
-                                    val txStart = (win.remoteTxStartTimes[k] as? Double ?: 0.0)
-                                    if (txStart == 0.0) {
-                                        win.remoteTxStartTimes[k] = now
-                                    } else if (now - txStart > 60000.0) {
-                                        isTransmitting = false
-                                        win.remoteTxStartTimes[k] = 0.0
-                                    }
-                                } else {
+                        for (i in 0 until (keys.length as Int)) {
+                            val k = keys[i] as String
+                            if (k == "undefined" || k.contains("undefined")) continue
+                            val u = users[k] ?: continue
+                            val userCityBase = (u.city as? String ?: "").split("-")[0]
+                            val userSubtone = (u.subtone as? String ?: "0000")
+                            val mySubtone = radioState.value.subtone
+                            if (k != win.app.sessionID && (myCityBase != userCityBase || mySubtone != userSubtone)) continue
+                            val isCallActive = (win.app != null && win.app.activeCalls != null && win.app.activeCalls[k] != null)
+                            if (now - (u.lastSeen as? Double ?: 0.0) > 45000 && !isCallActive) continue 
+                            if (!isCallActive && k != win.app.sessionID && mySessionID.isNotEmpty() && (mySessionID < k)) {
+                                win.establishOutgoingCall(k)
+                            }
+                            
+                            val isMe = (k == win.app.sessionID)
+                            var isTransmitting = if (isMe) (win.app?.isTransmittingInternal == true) else (u.tx == true)
+                            
+                            // 🛡️ HARD-LOCK: CORTAFUEGOS MÁXIMO DE 60s PARA TRANSMISIONES REMOTAS
+                            if (win.remoteTxStartTimes == null) win.remoteTxStartTimes = js("{}")
+                            if (isTransmitting && !isMe) {
+                                val txStart = (win.remoteTxStartTimes[k] as? Double ?: 0.0)
+                                if (txStart == 0.0) {
+                                    win.remoteTxStartTimes[k] = now
+                                } else if (now - txStart > 60000.0) {
+                                    isTransmitting = false
                                     win.remoteTxStartTimes[k] = 0.0
                                 }
+                            } else {
+                                win.remoteTxStartTimes[k] = 0.0
+                            }
 
-                                win.app.remotePowers[k] = (u.pwr as? Double ?: 0.7).toFloat()
-                                if (win.firebaseTxStates == null) win.firebaseTxStates = js("{}")
-                                val hasPrevState = (win.firebaseTxStates[k] != null)
-                                val prevState = (win.firebaseTxStates[k] as? Boolean) ?: false
-                                val txStart = (win.remoteTxStartTimes[k] as? Double ?: 0.0)
-                                val wasTransmittingLongEnough = (txStart > 0.0 && (now - txStart >= 400.0))
+                            win.app.remotePowers[k] = (u.pwr as? Double ?: 0.7).toFloat()
+                            if (win.firebaseTxStates == null) win.firebaseTxStates = js("{}")
+                            val hasPrevState = (win.firebaseTxStates[k] != null)
+                            val prevState = (win.firebaseTxStates[k] as? Boolean) ?: false
+                            val txStart = (win.remoteTxStartTimes[k] as? Double ?: 0.0)
+                            val wasTransmittingLongEnough = (txStart > 0.0 && (now - txStart >= 400.0))
 
-                                if (hasPrevState && prevState && !isTransmitting && !isMe && u.roger == true && wasTransmittingLongEnough && win.app?.suppressRxOff != true) {
-                                    win.playUiSound("rx_off")
-                                }
-                                win.firebaseTxStates[k] = isTransmitting
-                                var userNick = (u.nick as? String ?: "").trim().uppercase()
-                                if (userNick.isEmpty()) userNick = k.split("_")[0].uppercase()
-                                if (k != win.app.sessionID && !usersNotified.contains(k)) {
-                                    usersNotified.add(k)
-                                    val isLocalTransmitting = (win.app?.pttStateInternal == true || win.app?.isTransmittingInternal == true)
-                                    if (!isInitialLoad && !isChangingChannelState.value && !isLocalTransmitting) {
-                                        val isFriend = radioState.value.friends.contains(userNick)
-                                        win.playUiSound(if (isFriend) "friend_in" else "user_in")
-                                        if (isFriend) {
-                                            val userCityName = (u.city as? String ?: "tu ciudad").split("-")[0]
-                                            showSystemNotification("📻 ¡TU AMIGO SE HA CONECTADO!", "¡$userNick ha entrado en la radio de $userCityName!")
-                                        }
+                            if (hasPrevState && prevState && !isTransmitting && !isMe && u.roger == true && wasTransmittingLongEnough && win.app?.suppressRxOff != true) {
+                                win.playUiSound("rx_off")
+                            }
+                            win.firebaseTxStates[k] = isTransmitting
+                            var userNick = (u.nick as? String ?: "").trim().uppercase()
+                            if (userNick.isEmpty()) userNick = k.split("_")[0].uppercase()
+                            if (k != win.app.sessionID && !usersNotified.contains(k)) {
+                                usersNotified.add(k)
+                                val isLocalTransmitting = (win.app?.pttStateInternal == true || win.app?.isTransmittingInternal == true)
+                                if (!isInitialLoad && !isChangingChannelState.value && !isLocalTransmitting) {
+                                    val isFriend = radioState.value.friends.contains(userNick)
+                                    win.playUiSound(if (isFriend) "friend_in" else "user_in")
+                                    if (isFriend) {
+                                        val userCityName = (u.city as? String ?: "tu ciudad").split("-")[0]
+                                        showSystemNotification("📻 ¡TU AMIGO SE HA CONECTADO!", "¡$userNick ha entrado en la radio de $userCityName!")
                                     }
                                 }
-
-                                val userRxFrom = (u.rxFrom as? String ?: "").trim().uppercase()
-                                list.add(RemoteUser(id = k, nick = userNick, isTransmitting = isTransmitting, city = u.city as? String ?: "SEVILLA", channel = u.channel as? String ?: "SEVILLA", txPower = (u.pwr as? Double ?: 0.7).toFloat(), isFriend = radioState.value.friends.contains(userNick), roger = (u.roger == true), rxFrom = if (userRxFrom.isEmpty()) null else userRxFrom))
                             }
+
+                            val userRxFrom = (u.rxFrom as? String ?: "").trim().uppercase()
+                            list.add(RemoteUser(id = k, nick = userNick, isTransmitting = isTransmitting, city = u.city as? String ?: "SEVILLA", channel = u.channel as? String ?: "SEVILLA", txPower = (u.pwr as? Double ?: 0.7).toFloat(), isFriend = radioState.value.friends.contains(userNick), roger = (u.roger == true), rxFrom = if (userRxFrom.isEmpty()) null else userRxFrom))
                         }
                     }
-                    remoteUsersState.clear(); remoteUsersState.addAll(list)
+                    if (remoteUsersState.toList() != list) {
+                        remoteUsersState.clear()
+                        remoteUsersState.addAll(list)
+                    }
                     val mySessionId = (win.app?.sessionID as? String ?: "")
                     val isConfirmedRemote = list.any { it.id != mySessionId && (it.rxFrom == myNick || it.rxFrom == mySessionId) }
                     if (radioState.value.isTxConfirmed != isConfirmedRemote) {
                         radioState.value = radioState.value.copy(isTxConfirmed = isConfirmedRemote)
                     }
 
-                    val activeRemoteTx = list.find { it.isTransmitting && it.id != win.app.sessionID }
+                    val activeRemoteTx = list.find {
+                        it.isTransmitting &&
+                        it.id != win.app.sessionID &&
+                        !radioState.value.blockedUsers.contains(it.id) &&
+                        !radioState.value.blockedUsers.contains(it.nick)
+                    }
                     if (activeRemoteTx != null) {
                         remoteTransmitterName.value = activeRemoteTx.nick
                     } else if (remoteTransmitterName.value?.startsWith("BASE ") != true && remoteTransmitterName.value?.startsWith("CONTROL ") != true) {
@@ -588,8 +646,10 @@ fun main() {
                         list.sortBy { it.timestamp }
                     }
                     val previousCount = chatMessagesState.size
-                    chatMessagesState.clear()
-                    chatMessagesState.addAll(list)
+                    if (chatMessagesState.toList() != list) {
+                        chatMessagesState.clear()
+                        chatMessagesState.addAll(list)
+                    }
                     if (list.size > previousCount && list.isNotEmpty()) {
                         val lastMsg = list.last()
                         val myNick = (win.app?.nick as? String ?: "").trim().uppercase()
@@ -650,7 +710,13 @@ fun main() {
                 isDuplicateTabAlert.value = false
                 js("if(window.claimTabControl) window.claimTabControl();")
             },
-            onPermissionRequest = { RadioNetworkManager.connect(it); js("window.ensureMicAccess()"); js("if(window.app) window.app.canPlaySounds = true;") },
+            onPermissionRequest = {
+                if (win.app?.peer == null || win.app?.peer?.destroyed == true) {
+                    RadioNetworkManager.connect(it)
+                }
+                js("if (window.ensureMicAccess) window.ensureMicAccess();")
+                js("if (window.app) window.app.canPlaySounds = true;")
+            },
             onLogout = { RadioPersistence.logout() },
             onNoiseVolumeChange = { if(win.setNoiseVolume != null) win.setNoiseVolume(it) },
             onMoniVolumeChange = { vol -> if(win.app != null) { win.app.moniVolume = vol; win.app.moniActive = (vol > 0) }; js("if(window.updateMoniGain) window.updateMoniGain();") },
@@ -668,8 +734,11 @@ fun main() {
                 js("if(window.dispatch_control_active) try{ window.dispatch_control_active(null, false); }catch(e){}")
 
                 val sessId = win.app?.sessionID as? String
-                if (win.app != null && win.app.db != null && !sessId.isNullOrBlank() && sessId != "undefined" && !sessId.contains("undefined")) {
+                if (win.app != null) {
                     win.app.currentCity = newCity
+                    win.app.currentChannel = newCity
+                }
+                if (win.app != null && win.app.db != null && !sessId.isNullOrBlank() && sessId != "undefined" && !sessId.contains("undefined")) {
                     win.app.db.ref("users/" + sessId).update(js("{city: newCity, channel: newCity}"))
                     js("if(window.initFirebaseListener) window.initFirebaseListener();")
                     js("if(window.updateChatListener) window.updateChatListener(null);")
@@ -688,6 +757,9 @@ fun main() {
                 js("if(window.dispatch_control_active) try{ window.dispatch_control_active(null, false); }catch(e){}")
 
                 val sessId = win.app?.sessionID as? String
+                if (win.app != null) {
+                    win.app.currentChannel = newCh
+                }
                 if (win.app != null && win.app.db != null && !sessId.isNullOrBlank() && sessId != "undefined" && !sessId.contains("undefined")) {
                     win.app.db.ref("users/" + sessId).update(js("{channel: newCh}"))
                     js("if(window.updateChatListener) window.updateChatListener(null);")
@@ -726,6 +798,7 @@ fun main() {
             onStateSave = { newState -> 
                 if (radioState.value != newState) {
                     val wasDiscrete = radioState.value.isDiscreteModeEnabled
+                    val blocksChanged = radioState.value.blockedUsers != newState.blockedUsers
                     radioState.value = newState
                     RadioPersistence.saveState(newState)
                     if(win.app != null) { 
@@ -741,6 +814,9 @@ fun main() {
                             js("if(window.app) window.app.isControlSpeaking = false;")
                             js("if(window.dispatch_control_active) try{ window.dispatch_control_active(null, false); }catch(e){}")
                         }
+                    }
+                    if (blocksChanged) {
+                        js("if(window.updateRemotePriorities) window.updateRemotePriorities();")
                     }
                     if (win.updateDspSettings != null) {
                         win.updateDspSettings(newState.isDspEnabled, newState.dspLevel)
@@ -764,7 +840,15 @@ fun main() {
                     win.app.db.ref("reports/" + sanitizedTarget + "/" + reporterId).set(Date.now())
                 }
             },
-            onBlockUser = { },
+            onBlockUser = { blockedId ->
+                if (win.app != null) {
+                    if (win.app.blockedUsers == null) win.app.blockedUsers = js("{}")
+                    if (blockedId.isNotEmpty()) {
+                        win.app.blockedUsers[blockedId] = true
+                    }
+                    if (win.updateRemotePriorities != null) win.updateRemotePriorities()
+                }
+            },
             onNotificationDismiss = { },
             onReplayRequest = { RadioAudioManager.playReplay() },
             onBatteryCheckRequest = {
@@ -892,10 +976,14 @@ fun main() {
                 }
             },
             onSubtoneChange = { newSub ->
-                if (win.app != null && win.app.db != null && win.app.sessionID != null) {
+                if (win.app != null) {
                     val subVal = newSub
-                    win.app.db.ref("users/" + win.app.sessionID).update(js("{subtone: subVal}"))
-                    js("if(window.updateChatListener) window.updateChatListener(null);")
+                    win.app.currentSubtone = subVal
+                    if (win.app.db != null && win.app.sessionID != null) {
+                        win.app.db.ref("users/" + win.app.sessionID).update(js("{subtone: subVal}"))
+                        js("if(window.initFirebaseListener) window.initFirebaseListener();")
+                        js("if(window.updateChatListener) window.updateChatListener(null);")
+                    }
                 }
             }
         )

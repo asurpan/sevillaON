@@ -39,11 +39,13 @@ object RadioNetworkManager {
             window.initFirebaseListener = function() {
                 var db = window.getDb();
                 if (db) {
-                    db.ref("users").on('value', function(s) { 
+                    if (window.usersRef) try { window.usersRef.off(); } catch(e){}
+                    window.usersRef = db.ref("users");
+                    window.usersRef.on('value', function(s) { 
                         if(window.dispatch_users_update) window.dispatch_users_update(s.val()); 
                     });
 
-                    var nick = (localStorage.getItem("indicativo") || "").trim().toUpperCase();
+                    var nick = ((window.app && window.app.nick) ? window.app.nick : (localStorage.getItem("indicativo") || "")).trim().toUpperCase();
                     if (nick && nick !== "ANÓNIMO" && nick !== "RADIO") {
                         if (window.AndroidApp && window.AndroidApp.subscribeUserPushTopic) {
                             try { window.AndroidApp.subscribeUserPushTopic(nick); } catch(e){}

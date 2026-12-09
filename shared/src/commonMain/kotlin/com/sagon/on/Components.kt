@@ -291,7 +291,7 @@ fun OnboardingDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            LuxeButton("🚀 COMENZAR LA EXPERIENCIA", onDismiss, true, Modifier.fillMaxWidth().height(50.dp), LuxeColors.Gold, Color.Black)
+            LuxeButton("🚀 COMENZAR LA EXPERIENCIA", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
         }
     )
 }
@@ -311,7 +311,7 @@ fun FeatureHelpDialog(
         icon = { Icon(icon, null, tint = iconColor, modifier = Modifier.size(40.dp)) },
         title = { Text(title, fontWeight = FontWeight.Black, textAlign = TextAlign.Center) },
         text = { Text(description, fontSize = 13.sp, color = Color.White.copy(0.7f), textAlign = TextAlign.Center) },
-        confirmButton = { LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp)) }
+        confirmButton = { LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
     )
 }
 
@@ -359,7 +359,7 @@ fun PrivacyConsentDialog(onAccept: () -> Unit, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            LuxeButton("🚀 ENTENDIDO, ENTRAR A LA FRECUENCIA", onAccept, true, Modifier.fillMaxWidth().height(50.dp), LuxeColors.Gold, Color.Black)
+            LuxeButton("🚀 ENTENDIDO, ENTRAR A LA FRECUENCIA", onAccept, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
         }
     )
 }
@@ -372,7 +372,7 @@ fun NotificationConsentDialog(onAccept: () -> Unit, onDismiss: () -> Unit) {
         modifier = Modifier.border(1.dp, LuxeColors.GlassBorder, RoundedCornerShape(24.dp)),
         title = { Text("NOTIFICACIONES", fontWeight = FontWeight.Black, color = Color.White) },
         text = { Text("Te avisaremos cuando tus amigos entren en frecuencia.", fontSize = 13.sp, color = Color.White.copy(0.7f)) },
-        confirmButton = { LuxeButton("ACTIVAR", onAccept, true, Modifier.fillMaxWidth().height(48.dp)) }
+        confirmButton = { LuxeButton("ACTIVAR", onAccept, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
     )
 }
 
@@ -392,7 +392,7 @@ fun MicRequestDialog(onAccept: () -> Unit, onDismiss: () -> Unit) {
                 lineHeight = 17.sp
             ) 
         },
-        confirmButton = { LuxeButton("ACTIVAR TRANSMISIÓN EN VIVO", onAccept, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black) }
+        confirmButton = { LuxeButton("ACTIVAR TRANSMISIÓN EN VIVO", onAccept, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black) }
     )
 }
 
@@ -489,7 +489,7 @@ fun FriendsDialog(
                 }
             }
         },
-        confirmButton = { LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp)) }
+        confirmButton = { LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight()) }
     )
 }
 
@@ -583,7 +583,7 @@ fun BatteryChecklistDialog(
                     }
                 },
                 enabled = true,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                 containerColor = LuxeColors.Gold,
                 contentColor = Color.Black,
                 fontSize = 13.sp

@@ -108,6 +108,7 @@ object RadioPersistence {
         if (win.app != null) {
             win.app.currentCity = normCity
             win.app.currentChannel = normCh
+            win.app.currentSubtone = s.subtone
             win.app.voxActive = s.isVoxEnabled
             win.app.voxSens = s.voxSensitivity
             win.app.moniActive = s.isMonitorEnabled
@@ -119,6 +120,23 @@ object RadioPersistence {
             win.app.botGender = s.botGender
             win.app.botSpeed = s.botSpeed
             win.app.botPitch = s.botPitch
+
+            val blockedMap: dynamic = js("{}")
+            s.blockedUsers.forEach { b ->
+                val cleanB = b.trim()
+                if (cleanB.isNotEmpty()) {
+                    blockedMap[cleanB] = true
+                    blockedMap[cleanB.uppercase()] = true
+                }
+            }
+            win.app.blockedUsers = blockedMap
+
+            if (win.AndroidApp != null && win.AndroidApp.onCityChange != null) {
+                try { win.AndroidApp.onCityChange(normCity) } catch(_: Throwable) {}
+            }
+            if (win.AndroidApp != null && win.AndroidApp.onChannelChange != null) {
+                try { win.AndroidApp.onChannelChange(normCh) } catch(_: Throwable) {}
+            }
             
             // 🛡️ ACTUALIZACIÓN DE VOLUMEN MAESTRO INTERNO
             if (win.setMasterVolume != null) {
@@ -134,6 +152,7 @@ object RadioPersistence {
                 val updates: dynamic = js("{}")
                 updates.city = normCity
                 updates.channel = normCh
+                updates.subtone = s.subtone
                 updates.roger = s.isRogerBeepEnabled 
                 updates.blocks = s.blockedUsers.joinToString(",")
                 win.app.db.ref("users/" + sessId).update(updates)

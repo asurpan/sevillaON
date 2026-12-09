@@ -70,7 +70,8 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
-    private var isTtsReady = true
+    private var isTtsReady = false
+    private var isTtsFailed = false
     private var pendingTextToSpeak: String? = null
 
     // ⚙️ CONMUTADOR DE ENTORNO (CAMBIA AQUÍ PARA MÓVIL)
@@ -126,15 +127,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 pendingTextToSpeak = null
                 performNativeSpeak(pending, 0.92f, 0.88f, 0.60f)
             }
+        } else {
+            isTtsReady = false
+            isTtsFailed = true
+            pendingTextToSpeak = null
+            runOnUiThread {
+                webViewInstance?.evaluateJavascript("if (window.app) { window.app.isControlSpeaking = false; } if (window.dispatch_control_active) { window.dispatch_control_active(null, false); }", null)
+            }
         }
     }
 
     fun performNativeSpeak(text: String, rate: Float, pitch: Float, volume: Float) {
         runOnUiThread {
             try {
-                if (tts == null) {
+                if (tts == null && !isTtsFailed) {
                     pendingTextToSpeak = text
                     tts = TextToSpeech(this@MainActivity, this@MainActivity)
+                } else if (isTtsFailed) {
+                    webViewInstance?.evaluateJavascript("if (window.app) { window.app.isControlSpeaking = false; } if (window.dispatch_control_active) { window.dispatch_control_active(null, false); }", null)
                 } else if (!isTtsReady) {
                     pendingTextToSpeak = text
                 } else {
@@ -142,10 +152,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     tts?.setPitch(pitch)
                     val params = Bundle()
                     params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f))
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "on_air_tts")
+                    val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "on_air_tts")
+                    if (res == TextToSpeech.ERROR) {
+                        webViewInstance?.evaluateJavascript("if (window.app) { window.app.isControlSpeaking = false; } if (window.dispatch_control_active) { window.dispatch_control_active(null, false); }", null)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("ON_AIR_TTS", "TTS error: ${e.message}")
+                webViewInstance?.evaluateJavascript("if (window.app) { window.app.isControlSpeaking = false; } if (window.dispatch_control_active) { window.dispatch_control_active(null, false); }", null)
             }
         }
     }
@@ -161,10 +175,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val requestMultiplePermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+        var micGranted = false
         permissions.entries.forEach {
             if (it.key == Manifest.permission.RECORD_AUDIO && it.value) {
-                // Si se concedió el micro, podemos intentar arrancar el servicio si era necesario
+                micGranted = true
             }
+        }
+        if (micGranted) {
+            launchForegroundRadioService()
         }
         permissionRequest?.grant(permissionRequest?.resources)
         geolocationCallback?.invoke(geolocationOrigin, true, false)
@@ -178,6 +196,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                launchForegroundRadioService()
+            }
             permissionRequest?.grant(permissionRequest?.resources)
             geolocationCallback?.invoke(geolocationOrigin, true, false)
         } else {
@@ -310,13 +331,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     fun launchForegroundRadioService() {
         runOnUiThread {
             try {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    val intent = Intent(this, RadioService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(intent)
-                    } else {
-                        startService(intent)
-                    }
+                val intent = Intent(this, RadioService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
                 }
             } catch (e: Exception) {}
         }
@@ -930,7 +949,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         @Suppress("DEPRECATION")
                         settings.allowUniversalAccessFromFileURLs = true
                         settings.mediaPlaybackRequiresUserGesture = false
-                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
                         
                         // --- 🛡️ USER AGENT FIX: Appending instead of replacing for better API compatibility ---
                         val defaultUA = settings.userAgentString
@@ -1152,6 +1171,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             fun onCityChange(city: String) {
                                 val prefs = getSharedPreferences("on_air_prefs", Context.MODE_PRIVATE)
                                 prefs.edit().putString("last_city", city).apply()
+                                RadioWidgetProvider.updateAllWidgets(this@MainActivity)
+                            }
+
+                            @JavascriptInterface
+                            fun onChannelChange(channel: String) {
+                                val prefs = getSharedPreferences("on_air_prefs", Context.MODE_PRIVATE)
+                                prefs.edit().putString("last_channel", channel).apply()
+                                RadioWidgetProvider.updateAllWidgets(this@MainActivity)
                             }
 
                             @JavascriptInterface
@@ -1443,23 +1470,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             fun requestIgnoreBatteryOptimizations() {
                                 post {
                                     try {
-                                        // 🛡️ Abrir exclusivamente la solicitud de Batería Sin Restricciones (Doze Mode)
-                                        val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                            data = android.net.Uri.parse("package:$packageName")
-                                        }
+                                        val intent = android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                         startActivity(intent)
                                     } catch (e: Exception) {
                                         try {
-                                            val intent = android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = android.net.Uri.parse("package:$packageName")
+                                            }
                                             startActivity(intent)
-                                        } catch (e2: Exception) {
-                                            try {
-                                                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                    data = android.net.Uri.parse("package:$packageName")
-                                                }
-                                                startActivity(intent)
-                                            } catch (e3: Exception) {}
-                                        }
+                                        } catch (e2: Exception) {}
                                     }
                                 }
                             }
@@ -1707,8 +1726,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                                 if (request?.isForMainFrame == true) {
-                                    // 🛡️ FALLBACK: Si falla el host, mostramos el botón nativo de reintento
-                                    view?.loadData("<html><body style='background:#0F172A;color:white;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;text-align:center;'><div><h2>📻 ON AIR SPAIN</h2><p>No se ha podido conectar con la antena.<br>Comprueba tu conexión a internet e inténtalo de nuevo.</p><button onclick='location.reload()' style='background:#22C55E;border:none;padding:10px 20px;border-radius:5px;font-weight:bold;color:black;'>REINTENTAR</button></div></body></html>", "text/html", "UTF-8")
+                                    val failingUrl = request.url?.toString() ?: ""
+                                    if (!failingUrl.startsWith("file:///android_asset/")) {
+                                        val query = request.url?.encodedQuery
+                                        val fallbackUrl = "file:///android_asset/index.html" + if (!query.isNullOrBlank()) "?$query" else ""
+                                        view?.post { view.loadUrl(fallbackUrl) }
+                                    } else {
+                                        view?.loadData("<html><body style='background:#0F172A;color:white;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;text-align:center;'><div><h2>📻 ON AIR SPAIN</h2><p>No se ha podido iniciar la emisora.<br>Comprueba tu conexión a internet e inténtalo de nuevo.</p><button onclick='location.reload()' style='background:#22C55E;border:none;padding:10px 20px;border-radius:5px;font-weight:bold;color:black;'>REINTENTAR</button></div></body></html>", "text/html", "UTF-8")
+                                    }
                                 }
                             }
                         }
@@ -1719,6 +1744,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
                                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) 
                                             == PackageManager.PERMISSION_GRANTED) {
+                                            launchForegroundRadioService()
                                             request.grant(request.resources)
                                         } else {
                                             permissionRequest = request
@@ -1743,9 +1769,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
 
                         // --- 🚀 MODO PRODUCCIÓN / DESARROLLO CONMUTABLE ---
-                        clearCache(true)
                         postDelayed({
-                            val githubUrl = "https://asurpan.github.io/sevillaON/?native=true&nocache=${System.currentTimeMillis()}"
+                            val githubUrl = "https://asurpan.github.io/sevillaON/?native=true"
                             val localAssetUrl = "file:///android_asset/index.html"
                             
                             val baseUrl = if (USE_GITHUB_REMOTE_SERVER) githubUrl else localAssetUrl
@@ -1767,14 +1792,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         // =========================================================================
         // 🔒 HARD-LOCK: BANNER ADMOB INFERIOR PERMANENTE - MÓDULO SELLADO (NIVEL 0)
-        // PROHIBIDA CUALQUIER MODIFICACIÓN SIN PERMISO EXPLÍCITO DEL USUARIO
+        // Debug usa ID oficial de prueba de Google; Release usa ID de producción.
         // =========================================================================
         AndroidView(
             modifier = Modifier.fillMaxWidth(),
             factory = { context ->
                 AdView(context).apply {
                     setAdSize(AdSize.BANNER)
-                    adUnitId = "ca-app-pub-7866520163126353/3425068246"
+                    adUnitId = if (BuildConfig.DEBUG) {
+                        "ca-app-pub-3940256099942544/6300978111"
+                    } else {
+                        "ca-app-pub-7866520163126353/3425068246"
+                    }
                     loadAd(AdRequest.Builder().build())
                     adView = this
                 }

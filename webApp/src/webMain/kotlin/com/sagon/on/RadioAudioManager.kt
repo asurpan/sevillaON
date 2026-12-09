@@ -98,6 +98,24 @@ object RadioAudioManager {
                 if (window.wakeUpAudioEngine) window.wakeUpAudioEngine();
             });
 
+            // 🔓 DESBLOQUEO AUTOMÁTICO DE AUDIO EN AUTOPLAY (LOGIN AUTOMÁTICO / WEBVIEW / iOS / CHROME)
+            function unlockAudioOnGesture() {
+                try {
+                    if (window.app && window.app.ctx && window.app.ctx.state === 'suspended') {
+                        window.app.ctx.resume().then(function() {
+                            if (window.resumeRemoteAudios) window.resumeRemoteAudios();
+                            if (window.wakeUpAudioEngine) window.wakeUpAudioEngine();
+                        }).catch(function(){});
+                    } else if (window.resumeRemoteAudios) {
+                        window.resumeRemoteAudios();
+                    }
+                    if (window.installIosKeepAlive) window.installIosKeepAlive();
+                } catch(e) {}
+            }
+            ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function(evtName) {
+                document.addEventListener(evtName, unlockAudioOnGesture, { passive: true, capture: true });
+            });
+
             //  BUCLE DE MANTENIMIENTO EN SEGUNDO PLANO PARA iOS / SAFARI (MEDIA SESSION API)
             window.installIosKeepAlive = function() {
                 try {
@@ -167,24 +185,31 @@ object RadioAudioManager {
                     window.app.masterRxGain.gain.value = 1.2; 
                     
                     window.app.mainCompressor = window.app.ctx.createDynamicsCompressor();
-                    window.app.mainCompressor.threshold.value = -10; 
-                    window.app.mainCompressor.ratio.value = 4; 
+                    window.app.mainCompressor.threshold.value = -16; 
+                    window.app.mainCompressor.knee.value = 12;
+                    window.app.mainCompressor.ratio.value = 3.2; 
                     window.app.mainCompressor.attack.value = 0.015; 
                     window.app.mainCompressor.release.value = 0.25; 
 
                     window.app.filter = window.app.ctx.createBiquadFilter();
-                    window.app.filter.type = "bandpass"; 
-                    window.app.filter.frequency.value = 1500; 
-                    window.app.filter.Q.value = 1.2; 
+                    window.app.filter.type = "lowpass"; 
+                    window.app.filter.frequency.value = 5200; 
+                    window.app.filter.Q.value = 0.707; 
 
-                    // --- 🎛️ FILTRO DE PRESENCIA DSP DE VOZ ---
+                    window.app.rxHighPass = window.app.ctx.createBiquadFilter();
+                    window.app.rxHighPass.type = "highpass";
+                    window.app.rxHighPass.frequency.value = 100;
+                    window.app.rxHighPass.Q.value = 0.707;
+
+                    // --- 🎛️ FILTRO DE PRESENCIA DSP DE VOZ NATURAL ---
                     window.app.dspPresence = window.app.ctx.createBiquadFilter();
                     window.app.dspPresence.type = "peaking";
-                    window.app.dspPresence.frequency.value = 2500;
-                    window.app.dspPresence.Q.value = 1.0;
-                    window.app.dspPresence.gain.value = 2.0; 
+                    window.app.dspPresence.frequency.value = 2400;
+                    window.app.dspPresence.Q.value = 0.85;
+                    window.app.dspPresence.gain.value = 1.5; 
 
-                    window.app.filter.connect(window.app.dspPresence);
+                    window.app.filter.connect(window.app.rxHighPass);
+                    window.app.rxHighPass.connect(window.app.dspPresence);
                     window.app.dspPresence.connect(window.app.masterRxGain);
                     window.app.masterRxGain.connect(window.app.mainCompressor);
                     window.app.mainCompressor.connect(window.app.masterOut);
@@ -199,14 +224,23 @@ object RadioAudioManager {
 
                         if (window.app.filter) {
                             if (enabled) {
-                                // 🎙️ FILTRO PASA-BANDA DSP DE VOZ RADIO 27MHz (300Hz - 3400Hz)
-                                window.app.filter.type = "bandpass";
-                                var freq = 1200 + (lvl * 1200); 
-                                var qVal = 0.9 + (lvl * 2.5); 
-                                window.app.filter.frequency.setTargetAtTime(freq, now, 0.03);
-                                window.app.filter.Q.setTargetAtTime(qVal, now, 0.03);
+                                // 🎙️ VOZ CLARA STUDIO: Paso-bajo limpio sin resonancias nasales (4200Hz - 6200Hz)
+                                window.app.filter.type = "lowpass";
+                                var lpFreq = 6200 - (lvl * 2000); 
+                                window.app.filter.frequency.setTargetAtTime(lpFreq, now, 0.03);
+                                window.app.filter.Q.setTargetAtTime(0.707, now, 0.03);
                             } else {
                                 window.app.filter.type = "allpass";
+                            }
+                        }
+
+                        if (window.app.rxHighPass) {
+                            if (enabled) {
+                                window.app.rxHighPass.type = "highpass";
+                                window.app.rxHighPass.frequency.setTargetAtTime(95 + (lvl * 45), now, 0.03);
+                                window.app.rxHighPass.Q.setTargetAtTime(0.707, now, 0.03);
+                            } else {
+                                window.app.rxHighPass.type = "allpass";
                             }
                         }
 
@@ -214,7 +248,7 @@ object RadioAudioManager {
                             if (enabled) {
                                 window.app.dspPresence.type = "peaking";
                                 window.app.dspPresence.frequency.setTargetAtTime(2400, now, 0.03);
-                                window.app.dspPresence.gain.setTargetAtTime(1.0 + (lvl * 3.0), now, 0.03);
+                                window.app.dspPresence.gain.setTargetAtTime(0.5 + (lvl * 2.0), now, 0.03);
                             } else {
                                 window.app.dspPresence.gain.setTargetAtTime(0, now, 0.03);
                             }
@@ -222,8 +256,8 @@ object RadioAudioManager {
 
                         if (window.app.mainCompressor) {
                             if (enabled) {
-                                window.app.mainCompressor.threshold.setTargetAtTime(-10 - (lvl * 8), now, 0.03);
-                                window.app.mainCompressor.ratio.setTargetAtTime(3 + (lvl * 3), now, 0.03);
+                                window.app.mainCompressor.threshold.setTargetAtTime(-14 - (lvl * 4), now, 0.03);
+                                window.app.mainCompressor.ratio.setTargetAtTime(2.5 + (lvl * 1.5), now, 0.03);
                             } else {
                                 window.app.mainCompressor.threshold.setTargetAtTime(0, now, 0.03);
                                 window.app.mainCompressor.ratio.setTargetAtTime(1, now, 0.03);
@@ -699,7 +733,9 @@ object RadioAudioManager {
 
             window.setupCallStream = function(call) {
                 console.log("🛡️ AUDITORÍA: Vinculando flujo WebRTC:", call.peer);
-                call.on('error', function(err) { console.error("❌ ERROR WebRTC en llamada:", err); });
+                var cleaned = false;
+                var streamTimeout = null;
+                var iceDisconnectTimer = null;
 
                 var remoteAudio = document.createElement("audio");
                 remoteAudio.setAttribute("autoplay", "true");
@@ -707,8 +743,64 @@ object RadioAudioManager {
                 remoteAudio.muted = false; remoteAudio.volume = 0.01;
                 remoteAudio.style.cssText = "position:fixed;width:1px;height:1px;top:0;left:0;opacity:0.001;pointer-events:none;z-index:-1";
                 document.body.appendChild(remoteAudio);
+
+                function cleanupCall() {
+                    if (cleaned) return;
+                    cleaned = true;
+                    if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
+                    if (iceDisconnectTimer) { clearTimeout(iceDisconnectTimer); iceDisconnectTimer = null; }
+                    try { if (window.app.remoteSources[call.peer]) window.app.remoteSources[call.peer].disconnect(); } catch(e){}
+                    try { if (window.app.remoteGains[call.peer]) window.app.remoteGains[call.peer].disconnect(); } catch(e){}
+                    try { if (window.app.remoteSinks && window.app.remoteSinks[call.peer]) window.app.remoteSinks[call.peer].remove(); } catch(e){}
+                    try { remoteAudio.remove(); } catch(e){}
+                    try { call.close(); } catch(e){}
+                    delete window.app.remoteSources[call.peer];
+                    delete window.app.remoteGains[call.peer];
+                    delete window.app.remoteAnalysers[call.peer];
+                    if (window.app.remoteSinks) delete window.app.remoteSinks[call.peer];
+                    delete window.app.activeCalls[call.peer];
+                }
+
+                // 🛡️ ANTI-ZOMBIE: Si no llega audio en 12s o ICE falla, limpiar para permitir reconexión automática
+                streamTimeout = setTimeout(function() {
+                    if (!cleaned && !window.app.remoteSources[call.peer]) {
+                        console.warn("⏱️ Timeout WebRTC sin stream remoto para:", call.peer);
+                        window.failedPeerAttempts = window.failedPeerAttempts || {};
+                        window.failedPeerAttempts[call.peer] = Date.now() + 8000;
+                        cleanupCall();
+                    }
+                }, 12000);
+
+                function attachIceMonitor() {
+                    var pc = call.peerConnection;
+                    if (!pc || pc._onAirIceMonitored) return;
+                    pc._onAirIceMonitored = true;
+                    pc.addEventListener('iceconnectionstatechange', function() {
+                        var st = pc.iceConnectionState;
+                        if (st === 'failed' || st === 'closed') {
+                            console.warn("⚠️ ICE estado terminal (" + st + ") con:", call.peer);
+                            window.failedPeerAttempts = window.failedPeerAttempts || {};
+                            window.failedPeerAttempts[call.peer] = Date.now() + 5000;
+                            cleanupCall();
+                        } else if (st === 'disconnected') {
+                            if (!iceDisconnectTimer) {
+                                iceDisconnectTimer = setTimeout(function() {
+                                    if (!cleaned && pc.iceConnectionState === 'disconnected') {
+                                        console.warn("⚠️ ICE desconectado > 4s, reiniciando enlace con:", call.peer);
+                                        cleanupCall();
+                                    }
+                                }, 4000);
+                            }
+                        } else if (st === 'connected' || st === 'completed') {
+                            if (iceDisconnectTimer) { clearTimeout(iceDisconnectTimer); iceDisconnectTimer = null; }
+                        }
+                    });
+                }
+                attachIceMonitor();
                 
                 call.on('stream', function(remoteStream) {
+                    if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
+                    attachIceMonitor();
                     console.log("🔊 VOZ RECIBIDA. Tracks:", remoteStream.getAudioTracks().length);
                     
                     if (remoteStream.getAudioTracks().length === 0) console.error("⚠️ ALERTA: Stream recibido pero tiene 0 pistas de audio.");
@@ -718,6 +810,10 @@ object RadioAudioManager {
 
                     if (!window.app.ctx && window.initAudio) window.initAudio();
                     if (!window.app.ctx) return;
+
+                    // Evitar nodos huérfanos si PeerJS dispara 'stream' más de una vez
+                    try { if (window.app.remoteSources[call.peer]) window.app.remoteSources[call.peer].disconnect(); } catch(e){}
+                    try { if (window.app.remoteGains[call.peer]) window.app.remoteGains[call.peer].disconnect(); } catch(e){}
                     
                     var source = window.app.ctx.createMediaStreamSource(remoteStream);
                     var analyser = window.app.ctx.createAnalyser();
@@ -749,26 +845,20 @@ object RadioAudioManager {
                     if (window.app.ctx.state !== 'running') {
                         window.app.ctx.resume().then(function() { 
                             remoteAudio.play().catch(function(e) {});
-                        });
+                        }).catch(function(){});
                     }
                     if (window.app.masterOut) window.app.masterOut.connect(window.app.ctx.destination);
                 });
 
-                function cleanupCall() {
-                    try { if (window.app.remoteSources[call.peer]) window.app.remoteSources[call.peer].disconnect(); } catch(e){}
-                    try { if (window.app.remoteGains[call.peer]) window.app.remoteGains[call.peer].disconnect(); } catch(e){}
-                    try { if (window.app.remoteSinks && window.app.remoteSinks[call.peer]) window.app.remoteSinks[call.peer].remove(); } catch(e){}
-                    delete window.app.remoteSources[call.peer];
-                    delete window.app.remoteGains[call.peer];
-                    delete window.app.remoteAnalysers[call.peer];
-                    delete window.app.activeCalls[call.peer];
-                    if (window.failedPeerAttempts) delete window.failedPeerAttempts[call.peer];
-                }
                 call.on('close', cleanupCall);
-                call.on('error', cleanupCall);
+                call.on('error', function(err) {
+                    console.error("❌ ERROR WebRTC en llamada:", err);
+                    cleanupCall();
+                });
             };
 
             window.app.discreteBeepPlayed = {};
+            window.app.lastDispatchedRxVoice = false;
 
             function updateRemotePriorities() {
                 if(!window.app || !window.app.ctx) return;
@@ -777,6 +867,7 @@ object RadioAudioManager {
 
                 var peers = Object.keys(window.app.remoteSources);
                 var rxActive = window.app.rxActiveInternal || false;
+                var blockedMap = window.app.blockedUsers || {};
 
                 var isLocalTransmitting = (window.app && (window.app.pttStateInternal === true || window.app.isTransmittingInternal === true));
 
@@ -804,11 +895,24 @@ object RadioAudioManager {
                     }
                 }
 
+                var anyRealVoice = false;
+
                 peers.forEach(id => {
                     var gain = window.app.remoteGains[id];
                     var source = window.app.remoteSources[id];
                     var ana = window.app.remoteAnalysers[id];
                     if(!gain || !source || !ana) return;
+
+                    var peerNick = (window.app.remoteNicks && window.app.remoteNicks[id]) ? window.app.remoteNicks[id] : id.split("_")[0].toUpperCase();
+                    var isUserBlocked = !!(blockedMap[id] || blockedMap[peerNick]);
+                    if (isUserBlocked) {
+                        gain.gain.setTargetAtTime(0, window.app.ctx.currentTime, 0.03);
+                        if (window.remoteTxStates) {
+                            window.remoteTxStates[id] = false;
+                            window.remoteTxStates[peerNick] = false;
+                        }
+                        return;
+                    }
 
                     // 🎙️ DETECCIÓN DUAL: Medir energía real de audio en el canal WebRTC
                     var audioVol = 0;
@@ -823,8 +927,8 @@ object RadioAudioManager {
                         audioVol = maxDev / 128.0;
                     }
 
-                    var hasVoiceAudio = (audioVol > 0.06);
-                    var peerNick = (window.app.remoteNicks && window.app.remoteNicks[id]) ? window.app.remoteNicks[id] : id.split("_")[0].toUpperCase();
+                    var hasVoiceAudio = (audioVol > 0.05);
+                    if (hasVoiceAudio && !isLocalTransmitting) anyRealVoice = true;
                     var firebaseTx = (window.remoteTxStates && (window.remoteTxStates[id] === true || window.remoteTxStates[peerNick] === true));
 
                     // Si hay voz en la llamada WebRTC O Firebase marca tx, la portadora DEBE encenderse
@@ -859,10 +963,15 @@ object RadioAudioManager {
                         }
                     } else {
                         window.app.discreteBeepPlayed[id] = false;
-                        // Forzar reproducción limpia y potente de la voz
-                        gain.gain.setTargetAtTime(isTx ? 2.5 : 1.0, window.app.ctx.currentTime, 0.05);
+                        // Ganancia limpia y equilibrada sin saturar el compresor
+                        gain.gain.setTargetAtTime(isTx ? 1.35 : 1.0, window.app.ctx.currentTime, 0.05);
                     }
                 });
+
+                if (anyRealVoice !== window.app.lastDispatchedRxVoice) {
+                    window.app.lastDispatchedRxVoice = anyRealVoice;
+                    if (window.dispatch_rx_voice) try { window.dispatch_rx_voice(anyRealVoice); } catch(e){}
+                }
 
 
                 // 📻 BATIDO HETERODINO DE RF EN PISOTONES (ZUMBIDO OSCILANTE DE 27MHz)
@@ -1238,16 +1347,33 @@ object ReplayEngine {
                         var rate = (window.app && typeof window.app.botSpeed === 'number') ? window.app.botSpeed : 0.95;
                         var pitch = (window.app && typeof window.app.botPitch === 'number') ? window.app.botPitch : 0.90;
 
+                        if (window.app && window.app.ttsWatchdogTimer) {
+                            clearTimeout(window.app.ttsWatchdogTimer);
+                            window.app.ttsWatchdogTimer = null;
+                        }
+                        if (window.app) {
+                            window.app.ttsWatchdogTimer = setTimeout(function() {
+                                if (window.app) window.app.isControlSpeaking = false;
+                                if (window.dispatch_control_active) try { window.dispatch_control_active(null, false); } catch(e){}
+                            }, 20000);
+                        }
+
                         if (window.AndroidApp && window.AndroidApp.speak) {
                             if (window.app) window.app.isControlSpeaking = true;
                             if (window.dispatch_control_active) {
                                 try { window.dispatch_control_active("BASE " + (rawCity || "LOCAL"), true); } catch(e){}
                             }
-                            try { window.AndroidApp.speak(textToSpeak, rate, pitch, 0.60); } catch(e){}
+                            try { window.AndroidApp.speak(textToSpeak, rate, pitch, 0.60); } catch(e){
+                                if (window.app) window.app.isControlSpeaking = false;
+                                if (window.dispatch_control_active) try { window.dispatch_control_active(null, false); } catch(e){}
+                            }
                             return;
                         }
 
-                        if (!('speechSynthesis' in window)) return;
+                        if (!('speechSynthesis' in window)) {
+                            if (window.app) window.app.isControlSpeaking = false;
+                            return;
+                        }
                         try {
                             window.app.isSpeechCancelled = true;
                             window.speechSynthesis.cancel();
@@ -1265,6 +1391,7 @@ object ReplayEngine {
                             };
 
                             u.onend = function() {
+                                if (window.app && window.app.ttsWatchdogTimer) { clearTimeout(window.app.ttsWatchdogTimer); window.app.ttsWatchdogTimer = null; }
                                 window.app.isControlSpeaking = false;
                                 if (!window.app.isSpeechCancelled) {
                                     if (window.playUiSound) try { window.playUiSound("roger"); } catch(e){}
@@ -1282,6 +1409,7 @@ object ReplayEngine {
                             };
 
                             u.onerror = function() {
+                                if (window.app && window.app.ttsWatchdogTimer) { clearTimeout(window.app.ttsWatchdogTimer); window.app.ttsWatchdogTimer = null; }
                                 window.app.isControlSpeaking = false;
                                 window.app.isSpeechCancelled = false;
                                 if (window.dispatch_control_active) {
@@ -1290,7 +1418,9 @@ object ReplayEngine {
                             };
 
                             window.speechSynthesis.speak(u);
-                        } catch(e){}
+                        } catch(e){
+                            if (window.app) window.app.isControlSpeaking = false;
+                        }
                     }, 1000);
                 }
                 window.deliverSpeech = deliverSpeech;

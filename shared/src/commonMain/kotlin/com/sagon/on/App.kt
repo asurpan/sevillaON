@@ -115,6 +115,8 @@ fun App(
     var showNotificationConsent by remember { mutableStateOf(false) }
     var showBatteryWarning by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var lastBackPressTime by remember { mutableStateOf(0L) }
+    var pendingDialog by remember { mutableStateOf<RadioDialogType?>(null) }
 
     // 🛡️ AUTO-RESTAURACIÓN DE NICK VINCULADO AL DISPOSITIVO
     LaunchedEffect(savedNick) {
@@ -132,11 +134,11 @@ fun App(
         }
     }
 
-    // 🛡️ DETECCIÓN AUTOMÁTICA DE AHORRO DE BATERÍA AL ENTRAR EN LA RADIO
-    LaunchedEffect(screenState) {
-        if (screenState == Screen.RadioCB) {
-            delay(1500)
-            if (onBatteryCheckRequest()) {
+    // 🛡️ DETECCIÓN AUTOMÁTICA DE AHORRO DE BATERÍA AL ENTRAR EN LA RADIO (sin pisar otros diálogos)
+    LaunchedEffect(screenState, radioState.hasAcceptedMicExplain) {
+        if (screenState == Screen.RadioCB && radioState.hasAcceptedMicExplain) {
+            delay(1800)
+            if (!showNotificationConsent && !showPrivacy && pendingDialog == null && onBatteryCheckRequest()) {
                 showBatteryWarning = true
             }
         }
@@ -161,9 +163,6 @@ fun App(
         }
     }
     
-    var lastBackPressTime by remember { mutableStateOf(0L) }
-    var pendingDialog by remember { mutableStateOf<RadioDialogType?>(null) }
-
     LaunchedEffect(externalVolume) {
         if (radioState.systemVolume != externalVolume) {
             radioState = radioState.copy(systemVolume = externalVolume)
@@ -203,19 +202,20 @@ fun App(
         }
     }
 
-    LaunchedEffect(screenState) {
-        if (screenState == Screen.RadioCB) {
-            delay(3000)
-            if (!radioState.hasAcceptedMicExplain) {
+    LaunchedEffect(screenState, radioState.hasAcceptedMicExplain) {
+        if (screenState == Screen.RadioCB && !radioState.hasAcceptedMicExplain) {
+            delay(2000)
+            if (!showBatteryWarning && !showPrivacy && pendingDialog == null) {
                 showNotificationConsent = true
             }
         }
     }
 
-    LaunchedEffect(screenState, radioState.hasPromptedWidgetPin, radioState.hasAcceptedMicExplain) {
-        if (screenState == Screen.RadioCB && !radioState.hasPromptedWidgetPin && radioState.hasAcceptedMicExplain) {
-            delay(3500)
-            if (pendingDialog == null) {
+    LaunchedEffect(screenState, radioState.hasPromptedWidgetPin, radioState.hasAcceptedMicExplain, showBatteryWarning, showNotificationConsent) {
+        val isNativeAndroid = getPlatform().name.contains("OnAirSpainNative", ignoreCase = true)
+        if (isNativeAndroid && screenState == Screen.RadioCB && !radioState.hasPromptedWidgetPin && radioState.hasAcceptedMicExplain && !showBatteryWarning && !showNotificationConsent && !showPrivacy) {
+            delay(4000)
+            if (pendingDialog == null && !showBatteryWarning && !showNotificationConsent && !showPrivacy) {
                 pendingDialog = RadioDialogType.WIDGET_PROMPT
             }
         }
@@ -362,7 +362,7 @@ fun App(
                                 text = "USAR EN ESTA PESTAÑA",
                                 onClick = onClaimTab,
                                 enabled = true,
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                                 containerColor = LuxeColors.Gold,
                                 contentColor = Color.Black
                             )
@@ -468,7 +468,7 @@ fun App(
                                     showExitDialog = false
                                 },
                                 enabled = true,
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                                 containerColor = Color(0xFF00E5FF),
                                 contentColor = Color.Black
                             )

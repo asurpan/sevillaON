@@ -135,7 +135,7 @@ fun RadioDialogs(
                         requestPinWidget()
                     },
                     enabled = true,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                     containerColor = Color(0xFF00E5FF),
                     contentColor = Color.Black,
                     fontSize = 13.sp
@@ -208,7 +208,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("CANCELAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp), Color.White.copy(0.1f), Color.White)
+                LuxeButton("CANCELAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(), Color.White.copy(0.1f), Color.White)
             }
         )
         RadioDialogType.ANTENNA -> FeatureHelpDialog(
@@ -262,7 +262,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.FRIENDS -> FriendsDialog(
@@ -310,7 +310,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.RADAR -> FeatureHelpDialog(
@@ -386,7 +386,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.MONI -> AlertDialog(
@@ -425,7 +425,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.ROGER -> FeatureHelpDialog(
@@ -465,7 +465,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(44.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.CHAT -> FeatureHelpDialog(
@@ -536,7 +536,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.MIC_REQUEST -> MicRequestDialog(
@@ -602,7 +602,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = { 
-                LuxeButton("SÍ, OLVIDAR Y BORRAR VATIOS", { onDismiss(); onLogoutConfirm() }, true, Modifier.fillMaxWidth().height(52.dp), Color.Red, Color.White) 
+                LuxeButton("SÍ, OLVIDAR Y BORRAR VATIOS", { onDismiss(); onLogoutConfirm() }, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).wrapContentHeight(), Color.Red, Color.White) 
             },
             dismissButton = {
                 TextButton(onClick = onDismiss, modifier = Modifier.padding(top = 10.dp)) { 
@@ -647,7 +647,7 @@ fun RadioDialogs(
                             value = tempSubtone,
                             onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() } ) tempSubtone = it },
                             placeholder = { Text("0000", color = Color.White.copy(0.3f), fontSize = 12.sp) },
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                             shape = RoundedCornerShape(10.dp),
                             singleLine = true,
                             textStyle = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold),
@@ -668,7 +668,7 @@ fun RadioDialogs(
                             color = LuxeColors.Gold.copy(0.15f),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, LuxeColors.Gold.copy(0.4f)),
-                            modifier = Modifier.height(48.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).wrapContentHeight()
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -716,7 +716,7 @@ fun RadioDialogs(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = LuxeColors.Gold),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).wrapContentHeight()
                 ) {
                     Icon(Icons.Rounded.Share, null, tint = Color.Black, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
@@ -724,7 +724,7 @@ fun RadioDialogs(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss, modifier = Modifier.height(40.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.defaultMinSize(minHeight = 40.dp).wrapContentHeight()) {
                     Text("CANCELAR", color = Color.White.copy(0.6f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -764,7 +764,7 @@ fun RadioDialogs(
                                 value = newChannelSubtone,
                                 onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) newChannelSubtone = it },
                                 placeholder = { Text("EJ: 1234", color = Color.White.copy(0.2f), fontSize = 12.sp) },
-                                modifier = Modifier.weight(1f).height(48.dp),
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).wrapContentHeight(),
                                 shape = RoundedCornerShape(10.dp),
                                 singleLine = true,
                                 textStyle = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold),
@@ -785,7 +785,7 @@ fun RadioDialogs(
                                 color = LuxeColors.Gold.copy(0.15f),
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, LuxeColors.Gold.copy(0.4f)),
-                                modifier = Modifier.height(48.dp)
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).wrapContentHeight()
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -827,7 +827,7 @@ fun RadioDialogs(
                         LuxeButton("ENTRAR AL CANAL", {
                             onStateChange(state.copy(subtone = newChannelSubtone))
                             onDismiss()
-                        }, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                        }, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
                     }
                 }
             )
@@ -861,7 +861,7 @@ fun RadioDialogs(
                                     onStateChange(state.copy(isChatVisible = true))
                                     onDismiss()
                                 },
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(),
                                 containerColor = LuxeColors.Gold,
                                 contentColor = Color.Black,
                                 icon = Icons.AutoMirrored.Rounded.Chat
@@ -876,7 +876,7 @@ fun RadioDialogs(
                                     onStateChange(state.copy(friends = newFriends))
                                     onDismiss()
                                 },
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(),
                                 containerColor = if (state.friends.contains(targetUser.nick)) Color.Gray else LuxeColors.Gold.copy(0.2f),
                                 contentColor = Color.White,
                                 icon = Icons.Rounded.Favorite
@@ -891,7 +891,7 @@ fun RadioDialogs(
                                     onNotification(AppNotification("REPORTAR PORTADORA", "Reporte de portadora contra ${targetUser.nick} enviado a la red.", NotificationType.Success))
                                     onDismiss() 
                                 },
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(),
                                 containerColor = LuxeColors.Gold.copy(0.1f),
                                 contentColor = LuxeColors.Gold,
                                 icon = Icons.Rounded.Report
@@ -907,7 +907,7 @@ fun RadioDialogs(
                                     onStateChange(state.copy(blockedUsers = newBlocks))
                                     onDismiss() 
                                 },
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).wrapContentHeight(),
                                 containerColor = if (isBlocked) Color.Gray.copy(0.2f) else Color.Red.copy(0.15f),
                                 contentColor = if (isBlocked) Color.White else Color.Red,
                                 icon = Icons.Rounded.Block
@@ -1021,7 +1021,7 @@ fun RadioDialogs(
                         LuxeButton("SINTONIZAR", {
                             onStateChange(state.copy(city = searchText, channel = searchText, subtone = "0000"))
                             onDismiss()
-                        }, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                        }, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
                     }
                 }
             )
@@ -1091,7 +1091,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.SETTINGS -> AlertDialog(
@@ -1160,7 +1160,7 @@ fun RadioDialogs(
                                 testBotVoice("Prueba de tono y velocidad de la Estación Base. ¡Se escuchará así por la frecuencia! Cambio.")
                             },
                             enabled = true,
-                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp).wrapContentHeight(),
                             containerColor = LuxeColors.Gold.copy(0.2f),
                             contentColor = LuxeColors.Gold,
                             fontSize = 11.sp
@@ -1189,7 +1189,7 @@ fun RadioDialogs(
                         text = "🎨 CAMBIAR ESTILO DE FONDO",
                         onClick = { onPendingDialogChange(RadioDialogType.BACKGROUND_THEME, null) },
                         enabled = true,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(),
                         containerColor = LuxeColors.Gold.copy(0.2f),
                         contentColor = LuxeColors.Gold,
                         fontSize = 12.sp
@@ -1203,7 +1203,7 @@ fun RadioDialogs(
                             requestPinWidget()
                         },
                         enabled = true,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(),
                         containerColor = Color(0xFF00E5FF).copy(0.2f),
                         contentColor = Color(0xFF00E5FF),
                         fontSize = 11.sp
@@ -1265,7 +1265,7 @@ fun RadioDialogs(
                     }
                 }
             },
-            confirmButton = { LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black) }
+            confirmButton = { LuxeButton("CERRAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black) }
         )
         RadioDialogType.SQUELCH_CONTROL -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -1284,7 +1284,7 @@ fun RadioDialogs(
                     }
                 }
             },
-            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().height(48.dp)) }
+            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
         )
         RadioDialogType.GAIN_CONTROL -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -1298,7 +1298,7 @@ fun RadioDialogs(
                     EliteSlider("RF GAIN", state.rfGain) { onStateChange(state.copy(rfGain = it)) }
                 }
             },
-            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().height(48.dp)) }
+            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
         )
         RadioDialogType.VOLUME_CONTROL -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -1312,7 +1312,7 @@ fun RadioDialogs(
                     EliteSlider("VOLUMEN", state.systemVolume) { onStateChange(state.copy(systemVolume = it)) }
                 }
             },
-            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().height(48.dp)) }
+            confirmButton = { LuxeButton("ACEPTAR", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
         )
         RadioDialogType.HELP -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -1356,7 +1356,7 @@ fun RadioDialogs(
                     }
                 }
             },
-            confirmButton = { LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp)) }
+            confirmButton = { LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight()) }
         )
         RadioDialogType.HELP_SQUELCH -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -1375,7 +1375,7 @@ fun RadioDialogs(
                 )
             },
             confirmButton = {
-                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.HELP_GAIN -> AlertDialog(
@@ -1395,7 +1395,7 @@ fun RadioDialogs(
                 )
             },
             confirmButton = {
-                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
             }
         )
         RadioDialogType.HELP_PRIVACY -> AlertDialog(
@@ -1433,7 +1433,7 @@ fun RadioDialogs(
                 }
             },
             confirmButton = {
-                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.ElectricBlue, Color.White)
+                LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.ElectricBlue, Color.White)
             }
         )
         else -> {}
@@ -1455,7 +1455,7 @@ private fun WelcomeOnboarding(nick: String, onStart: () -> Unit) {
             )
         },
         confirmButton = {
-            LuxeButton("¡ADELANTE!", onStart, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+            LuxeButton("¡ADELANTE!", onStart, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
         }
     )
 }
@@ -1486,7 +1486,7 @@ private fun NickSelectorDialog(initialNick: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().height(48.dp), LuxeColors.Gold, Color.Black)
+            LuxeButton("ENTENDIDO", onDismiss, true, Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).wrapContentHeight(), LuxeColors.Gold, Color.Black)
         }
     )
 }

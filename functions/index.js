@@ -51,6 +51,10 @@ exports.sendPrivateMessageNotification = functions.database
       console.error("Error al enviar la notificación Push privada:", error);
     }
 
+    try {
+      await snapshot.ref.remove();
+    } catch (e) {}
+
     return null;
   });
 

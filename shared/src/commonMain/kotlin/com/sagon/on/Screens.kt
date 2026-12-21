@@ -928,7 +928,7 @@ fun RadioPanel(
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(
-                                        text = "🌐 $totalActiveNationwide ESTACIONES EN ESPAÑA",
+                                        text = "🌐 $totalActiveNationwide ESTACIONES EN LÍNEA",
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Black

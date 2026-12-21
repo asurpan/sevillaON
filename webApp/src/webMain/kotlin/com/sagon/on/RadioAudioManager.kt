@@ -78,7 +78,12 @@ object RadioAudioManager {
                     if (window.app.remoteSinks) {
                         Object.keys(window.app.remoteSinks).forEach(function(k) {
                             var el = window.app.remoteSinks[k];
-                            if (el) try { el.play().catch(e=>{}); } catch(e){}
+                            if (el) {
+                                if (el.srcObject && !window.app.remoteSources[k] && window.attachRemoteStreamToDsp) {
+                                    window.attachRemoteStreamToDsp(k, el.srcObject);
+                                }
+                                try { el.play().catch(e=>{}); } catch(e){}
+                            }
                         });
                     }
                 } catch(e) {}
@@ -108,6 +113,7 @@ object RadioAudioManager {
                         }).catch(function(){});
                     } else if (window.resumeRemoteAudios) {
                         window.resumeRemoteAudios();
+                        if (window.wakeUpAudioEngine) window.wakeUpAudioEngine();
                     }
                     if (window.installIosKeepAlive) window.installIosKeepAlive();
                 } catch(e) {}
@@ -129,7 +135,7 @@ object RadioAudioManager {
                             artist: 'Frecuencia Abierta 27MHz',
                             album: 'Emisora Digital España',
                             artwork: [
-                                { src: 'https://asurpan.github.io/sevillaON/favicon.ico', sizes: '96x96', type: 'image/png' }
+                                { src: 'https://asurpan.github.io/sevillaON/logo.png', sizes: '192x192', type: 'image/png' }
                             ]
                         });
                         navigator.mediaSession.setActionHandler('play', function() {
@@ -578,14 +584,24 @@ object RadioAudioManager {
                             if (window.app.voiceBoost && window.app.txGate) {
                                 try { window.app.voiceBoost.connect(window.app.txGate); } catch(e){}
                             }
-                        } else {
-                            if (typeof window.manosLibres_requestMic === 'function') {
-                                window.manosLibres_requestMic().then(function() {
-                                    if (window.app.voiceBoost && window.app.txGate) {
-                                        try { window.app.voiceBoost.connect(window.app.txGate); } catch(e){}
-                                    }
-                                });
+                        } else if (window.app.diag && window.app.diag.micPermission === "denied") {
+                            if (window.dispatch_notification) {
+                                try {
+                                    window.dispatch_notification(
+                                        "🎙️ MICRÓFONO BLOQUEADO",
+                                        "Activa el permiso de micrófono en los ajustes para transmitir tu voz.",
+                                        "warning"
+                                    );
+                                } catch(e){}
                             }
+                        } else if (typeof window.ensureMicAccess === 'function') {
+                            window.ensureMicAccess();
+                        } else if (typeof window.manosLibres_requestMic === 'function') {
+                            window.manosLibres_requestMic().then(function() {
+                                if (window.app.voiceBoost && window.app.txGate) {
+                                    try { window.app.voiceBoost.connect(window.app.txGate); } catch(e){}
+                                }
+                            });
                         }
 
                         // 🛡️ CORTE RADICAL E INMEDIATO DE VOZ Y PORTADORA DEL BOT AL PULSAR PTT
@@ -731,6 +747,47 @@ object RadioAudioManager {
                 }
             };
 
+            window.attachRemoteStreamToDsp = function(peerId, remoteStream) {
+                try {
+                    if (!window.app || !window.app.ctx || !remoteStream) return false;
+                    // Evitar nodos huérfanos si PeerJS dispara 'stream' más de una vez
+                    try { if (window.app.remoteSources[peerId]) window.app.remoteSources[peerId].disconnect(); } catch(e){}
+                    try { if (window.app.remoteGains[peerId]) window.app.remoteGains[peerId].disconnect(); } catch(e){}
+
+                    var source = window.app.ctx.createMediaStreamSource(remoteStream);
+                    var analyser = window.app.ctx.createAnalyser();
+                    var gainNode = window.app.ctx.createGain();
+                    analyser.fftSize = 256;
+
+                    source.connect(analyser);
+                    source.connect(gainNode);
+
+                    // 🎛️ CONEXIÓN DSP: La voz remota DEBE pasar por el filtro DSP para que el deslizador tenga efecto directo
+                    if (window.app.filter) {
+                        gainNode.connect(window.app.filter);
+                    } else if (window.app.masterRxGain) {
+                        gainNode.connect(window.app.masterRxGain);
+                    }
+
+                    // 🛡️ REPLAY RECORDING: Conectar audio remoto al bus de grabación para Replay
+                    if (window.app.masterRecordBus) gainNode.connect(window.app.masterRecordBus);
+
+                    window.app.remoteSources[peerId] = source;
+                    window.app.remoteAnalysers[peerId] = analyser;
+                    window.app.remoteGains[peerId] = gainNode;
+                    window.app.remoteNicks = window.app.remoteNicks || {};
+                    window.app.remoteNicks[peerId] = peerId.split("_")[0].toUpperCase();
+                    if (window.updatePeerSenders) try { window.updatePeerSenders(); } catch(e) {}
+                    if (window.app.masterOut) {
+                        try { window.app.masterOut.connect(window.app.ctx.destination); } catch(e) {}
+                    }
+                    return true;
+                } catch(e) {
+                    console.warn("attachRemoteStreamToDsp fallback:", e);
+                    return false;
+                }
+            };
+
             window.setupCallStream = function(call) {
                 console.log("🛡️ AUDITORÍA: Vinculando flujo WebRTC:", call.peer);
                 var cleaned = false;
@@ -740,9 +797,12 @@ object RadioAudioManager {
                 var remoteAudio = document.createElement("audio");
                 remoteAudio.setAttribute("autoplay", "true");
                 remoteAudio.setAttribute("playsinline", "true");
-                remoteAudio.muted = false; remoteAudio.volume = 0.01;
+                remoteAudio.muted = false;
+                remoteAudio.volume = Math.min(1.0, (window.app && typeof window.app.currentMasterGain === 'number') ? window.app.currentMasterGain : 0.90);
                 remoteAudio.style.cssText = "position:fixed;width:1px;height:1px;top:0;left:0;opacity:0.001;pointer-events:none;z-index:-1";
                 document.body.appendChild(remoteAudio);
+                window.app.remoteSinks = window.app.remoteSinks || {};
+                window.app.remoteSinks[call.peer] = remoteAudio;
 
                 function cleanupCall() {
                     if (cleaned) return;
@@ -760,10 +820,12 @@ object RadioAudioManager {
                     if (window.app.remoteSinks) delete window.app.remoteSinks[call.peer];
                     delete window.app.activeCalls[call.peer];
                 }
+                call._onAirCleanup = cleanupCall;
 
                 // 🛡️ ANTI-ZOMBIE: Si no llega audio en 12s o ICE falla, limpiar para permitir reconexión automática
                 streamTimeout = setTimeout(function() {
-                    if (!cleaned && !window.app.remoteSources[call.peer]) {
+                    var hasSinkStream = !!(window.app.remoteSinks && window.app.remoteSinks[call.peer] && window.app.remoteSinks[call.peer].srcObject);
+                    if (!cleaned && !window.app.remoteSources[call.peer] && !hasSinkStream) {
                         console.warn("⏱️ Timeout WebRTC sin stream remoto para:", call.peer);
                         window.failedPeerAttempts = window.failedPeerAttempts || {};
                         window.failedPeerAttempts[call.peer] = Date.now() + 8000;
@@ -805,49 +867,33 @@ object RadioAudioManager {
                     
                     if (remoteStream.getAudioTracks().length === 0) console.error("⚠️ ALERTA: Stream recibido pero tiene 0 pistas de audio.");
                     remoteAudio.srcObject = remoteStream;
-                    remoteAudio.volume = 0.01; // 🛡️ Keep-alive para el decodificador de hardware, sin duplicar salida sin filtrar
-                    remoteAudio.play().catch(function(e) { console.error("Autoplay play error", e); });
-
-                    if (!window.app.ctx && window.initAudio) window.initAudio();
-                    if (!window.app.ctx) return;
-
-                    // Evitar nodos huérfanos si PeerJS dispara 'stream' más de una vez
-                    try { if (window.app.remoteSources[call.peer]) window.app.remoteSources[call.peer].disconnect(); } catch(e){}
-                    try { if (window.app.remoteGains[call.peer]) window.app.remoteGains[call.peer].disconnect(); } catch(e){}
-                    
-                    var source = window.app.ctx.createMediaStreamSource(remoteStream);
-                    var analyser = window.app.ctx.createAnalyser();
-                    var gainNode = window.app.ctx.createGain();
-                    analyser.fftSize = 256;
-
-                    source.connect(analyser); 
-                    source.connect(gainNode);
-
-                    // 🎛️ CONEXIÓN DSP: La voz remota DEBE pasar por el filtro DSP para que el deslizador tenga efecto directo
-                    if (window.app.filter) {
-                        gainNode.connect(window.app.filter);
-                    } else if (window.app.masterRxGain) {
-                        gainNode.connect(window.app.masterRxGain);
-                    }
-
-                    // 🛡️ REPLAY RECORDING: Conectar audio remoto al bus de grabación para Replay
-                    if (window.app.masterRecordBus) gainNode.connect(window.app.masterRecordBus);
-
-                    window.app.remoteSources[call.peer] = source;
-                    window.app.remoteAnalysers[call.peer] = analyser;
-                    window.app.remoteGains[call.peer] = gainNode;
                     window.app.remoteSinks = window.app.remoteSinks || {};
                     window.app.remoteSinks[call.peer] = remoteAudio;
                     window.app.remoteNicks = window.app.remoteNicks || {};
                     window.app.remoteNicks[call.peer] = call.peer.split("_")[0].toUpperCase();
-                    if (window.updatePeerSenders) try { window.updatePeerSenders(); } catch(e) {}
+
+                    if (!window.app.ctx && window.initAudio) window.initAudio();
+
+                    var dspAttached = false;
+                    if (window.app.ctx) {
+                        dspAttached = window.attachRemoteStreamToDsp(call.peer, remoteStream);
+                    }
+
+                    // 🛡️ FALLBACK GARANTIZADO: Solo bajar el <audio> nativo si WebAudio está en 'running'
+                    var dspActive = dspAttached && window.app.ctx && window.app.ctx.state === 'running';
+                    var fallbackVol = Math.min(1.0, (window.app && typeof window.app.currentMasterGain === 'number') ? window.app.currentMasterGain : 0.90);
+                    remoteAudio.volume = dspActive ? 0.001 : fallbackVol;
+                    remoteAudio.play().catch(function(e) { console.error("Autoplay play error", e); });
                     
-                    if (window.app.ctx.state !== 'running') {
-                        window.app.ctx.resume().then(function() { 
+                    if (window.app.ctx && window.app.ctx.state !== 'running') {
+                        window.app.ctx.resume().then(function() {
+                            if (!window.app.remoteSources[call.peer] && window.attachRemoteStreamToDsp) {
+                                window.attachRemoteStreamToDsp(call.peer, remoteStream);
+                            }
+                            remoteAudio.volume = window.app.remoteSources[call.peer] ? 0.001 : fallbackVol;
                             remoteAudio.play().catch(function(e) {});
                         }).catch(function(){});
                     }
-                    if (window.app.masterOut) window.app.masterOut.connect(window.app.ctx.destination);
                 });
 
                 call.on('close', cleanupCall);
@@ -870,6 +916,30 @@ object RadioAudioManager {
                 var blockedMap = window.app.blockedUsers || {};
 
                 var isLocalTransmitting = (window.app && (window.app.pttStateInternal === true || window.app.isTransmittingInternal === true));
+                var ctxRunning = (window.app.ctx.state === 'running');
+                var fallbackMasterVol = Math.min(1.0, (window.app && typeof window.app.currentMasterGain === 'number') ? window.app.currentMasterGain : 0.90);
+
+                // 🛡️ Mantener <audio> sincronizado como fallback audible si AudioContext no está running o falta DSP
+                if (window.app.remoteSinks) {
+                    Object.keys(window.app.remoteSinks).forEach(function(id) {
+                        var sink = window.app.remoteSinks[id];
+                        if (!sink) return;
+                        var pNick = (window.app.remoteNicks && window.app.remoteNicks[id]) ? window.app.remoteNicks[id] : id.split("_")[0].toUpperCase();
+                        var blocked = !!(blockedMap[id] || blockedMap[pNick]);
+                        var isDiscrete = window.app.discreteMode === true;
+                        if (blocked || isDiscrete || isLocalTransmitting) {
+                            sink.volume = 0;
+                        } else if (ctxRunning && window.app.remoteSources[id]) {
+                            sink.volume = 0.001;
+                        } else {
+                            if (sink.srcObject && !window.app.remoteSources[id] && window.attachRemoteStreamToDsp) {
+                                window.attachRemoteStreamToDsp(id, sink.srcObject);
+                            }
+                            sink.volume = fallbackMasterVol;
+                            if (sink.paused && sink.srcObject) sink.play().catch(function(){});
+                        }
+                    });
+                }
 
                 if (window.app.noise) {
                     var now = window.app.ctx.currentTime;
@@ -1019,17 +1089,49 @@ object RadioAudioManager {
             }
             setInterval(updateRemotePriorities, 100);
 
+            window.onNativeMicPermissionResult = function(granted) {
+                if (granted) {
+                    if (window.app && window.app.diag) window.app.diag.micPermission = "granted";
+                    if (window.app && window.app.ctx && window.app.ctx.state !== 'running') {
+                        window.app.ctx.resume().then(function() {
+                            if (typeof window.manosLibres_requestMic === 'function') window.manosLibres_requestMic();
+                        }).catch(function() {
+                            if (typeof window.manosLibres_requestMic === 'function') window.manosLibres_requestMic();
+                        });
+                    } else if (typeof window.manosLibres_requestMic === 'function') {
+                        window.manosLibres_requestMic();
+                    }
+                } else {
+                    if (window.app && window.app.diag) window.app.diag.micPermission = "denied";
+                    if (window.dispatch_notification) {
+                        window.dispatch_notification(
+                            "🎙️ PERMISO DE MICRÓFONO DENEGADO",
+                            "Actívalo en los ajustes de la aplicación para poder transmitir tu voz.",
+                            "warning"
+                        );
+                    }
+                }
+            };
+
             window.ensureMicAccess = function() {
                 console.log("🎙️ Solicitando acceso al micrófono...");
+                if (window.initAudio) window.initAudio();
+                var needsNativePrompt = false;
                 try {
-                    if (window.AndroidApp && window.AndroidApp.requestMicPermission) {
-                        window.AndroidApp.requestMicPermission();
+                    if (window.AndroidApp && window.AndroidApp.hasMicrophonePermission && !window.AndroidApp.hasMicrophonePermission()) {
+                        needsNativePrompt = true;
+                        if (window.AndroidApp.requestMicPermission) {
+                            window.AndroidApp.requestMicPermission();
+                        }
                     }
                 } catch(e) {}
-                if (window.initAudio) window.initAudio();
+                // 🛡️ Evitar doble diálogo simultáneo (Android RECORD_AUDIO + WebChromeClient getUserMedia)
+                if (needsNativePrompt) return;
                 if (window.app.ctx && window.app.ctx.state !== 'running') {
-                    window.app.ctx.resume().then(() => { 
+                    window.app.ctx.resume().then(function() {
                         console.log("🔊 AudioContext reanudado por usuario.");
+                        if (typeof window.manosLibres_requestMic === 'function') window.manosLibres_requestMic();
+                    }).catch(function() {
                         if (typeof window.manosLibres_requestMic === 'function') window.manosLibres_requestMic();
                     });
                 } else {

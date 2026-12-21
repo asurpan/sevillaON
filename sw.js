@@ -6,7 +6,7 @@
  * en zonas de baja cobertura (Rutas de Montaña / Carreteras).
  */
 
-const CACHE_NAME = 'on-air-spain-v5';
+const CACHE_NAME = 'on-air-spain-v6';
 const MAP_CACHE = 'on-air-maps-v1';
 
 /* Recursos base para que la radio arranque sin internet */
@@ -15,7 +15,8 @@ const ASSETS_TO_CACHE = [
     './index.html',
     './manifest.json',
     './logo.png',
-    './webApp.js'
+    './webApp.js',
+    './skiko.wasm'
 ];
 
 self.addEventListener('install', (event) => {
@@ -30,7 +31,13 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-    event.waitUntil(clients.claim());
+    event.waitUntil(
+        caches.keys().then((keys) => {
+            return Promise.all(
+                keys.filter((k) => k !== CACHE_NAME && k !== MAP_CACHE).map((k) => caches.delete(k))
+            );
+        }).then(() => clients.claim())
+    );
 });
 
 self.addEventListener('fetch', (event) => {

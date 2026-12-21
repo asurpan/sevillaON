@@ -51,10 +51,16 @@ class RadioMeshModule(private val context: Context) {
         isEmergencyModeActive = true
         Log.d("ON_AIR_MESH", "☢️ Iniciando Protocolo de Emergencia P2P...")
 
-        manager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() { Log.d("ON_AIR_MESH", "Escaneo de aire iniciado.") }
-            override fun onFailure(reason: Int) { Log.e("ON_AIR_MESH", "Fallo escaneo: $reason") }
-        })
+        try {
+            manager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { Log.d("ON_AIR_MESH", "Escaneo de aire iniciado.") }
+                override fun onFailure(reason: Int) { Log.e("ON_AIR_MESH", "Fallo escaneo: $reason") }
+            })
+        } catch (se: SecurityException) {
+            Log.w("ON_AIR_MESH", "Sin permiso de ubicación para WiFi Direct: ${se.message}")
+        } catch (e: Exception) {
+            Log.w("ON_AIR_MESH", "No se pudo iniciar discoverPeers: ${e.message}")
+        }
         
         startListening()
     }
@@ -171,6 +177,9 @@ class RadioMeshModule(private val context: Context) {
         rxSocket = null
         receiverThread?.interrupt()
         receiverThread = null
-        manager?.stopPeerDiscovery(channel, null)
+        try {
+            manager?.stopPeerDiscovery(channel, null)
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {}
     }
 }

@@ -39,7 +39,7 @@ enum class RadioDialogType {
     INVITE, MIC_REQUEST, DELETE_ROOM, DELETE_DATA, PORTADORA, SUBTONO, CREATE_CHANNEL, 
     BLACKLIST, ONBOARDING, SELECT_CITY, SETTINGS, DISCRETE, SELECT_NICK, 
     HELP_SQUELCH, HELP_GAIN, HELP_PRIVACY, USER_ACTIONS, SQUELCH_CONTROL, GAIN_CONTROL, VOLUME_CONTROL,
-    DIAGNOSTIC, HELP, BACKGROUND_THEME, WIDGET_PROMPT, SHARE_OPTIONS
+    DIAGNOSTIC, HELP, BACKGROUND_THEME, WIDGET_PROMPT, SHARE_OPTIONS, BATTERY_CHECK
 }
 
 @Composable
@@ -937,19 +937,24 @@ fun RadioDialogs(
             var searchText by remember { mutableStateOf("") }
             var selectedTab by remember { mutableStateOf(0) }
             
+            val countsByCity = remember(users) {
+                users.groupingBy { it.city.split("-")[0].trim().uppercase() }.eachCount()
+            }
             val activeList = if (searchText.isNotBlank()) ALL_CITIES else (if (selectedTab == 0) SPAIN_CITIES else INTERNATIONAL_CITIES)
             
-            val filteredCities = remember(searchText, selectedTab) {
+            val filteredCities = remember(searchText, selectedTab, countsByCity) {
                 val normalizedSearch = searchText.uppercase()
                     .replace('Á', 'A').replace('É', 'E').replace('Í', 'I').replace('Ó', 'O').replace('Ú', 'U')
                 
-                if (normalizedSearch.isNotEmpty()) {
+                val base = if (normalizedSearch.isNotEmpty()) {
                     ALL_CITIES.filter { 
                         val normalizedCity = it.uppercase()
                             .replace('Á', 'A').replace('É', 'E').replace('Í', 'I').replace('Ó', 'O').replace('Ú', 'U')
                         normalizedCity.contains(normalizedSearch) 
                     }
                 } else activeList
+
+                base.sortedByDescending { countsByCity[it.split("-")[0].trim().uppercase()] ?: 0 }
             }
 
 
@@ -995,20 +1000,37 @@ fun RadioDialogs(
                             items(filteredCities) { cityName ->
                                 val isCurrent = cityName == state.city
                                 val channelNum = CITY_CHANNELS[cityName] ?: 27
+                                val onlineCount = countsByCity[cityName.split("-")[0].trim().uppercase()] ?: 0
                                 Surface(
                                     onClick = { 
                                         onStateChange(state.copy(city = cityName, channel = cityName, subtone = "0000"))
                                         onDismiss()
                                     },
-                                    color = if(isCurrent) LuxeColors.Gold.copy(0.15f) else Color.White.copy(0.04f),
+                                    color = if(isCurrent) LuxeColors.Gold.copy(0.15f) else if (onlineCount > 0) LuxeColors.Green.copy(0.10f) else Color.White.copy(0.04f),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                    border = BorderStroke(1.dp, if(isCurrent) LuxeColors.Gold else LuxeColors.Gold.copy(0.2f))
+                                    border = BorderStroke(1.dp, if(isCurrent) LuxeColors.Gold else if (onlineCount > 0) LuxeColors.Green.copy(0.6f) else LuxeColors.Gold.copy(0.2f))
                                 ) {
                                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.Public, null, tint = LuxeColors.Gold, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Public, null, tint = if (onlineCount > 0) LuxeColors.Green else LuxeColors.Gold, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Text(cityName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        if (onlineCount > 0) {
+                                            Surface(
+                                                color = LuxeColors.Green.copy(0.22f),
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, LuxeColors.Green.copy(0.7f)),
+                                                modifier = Modifier.padding(end = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "$onlineCount EN VIVO",
+                                                    color = LuxeColors.Green,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                         Text("CH $channelNum", color = LuxeColors.Gold, fontSize = 11.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
@@ -1206,6 +1228,20 @@ fun RadioDialogs(
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(),
                         containerColor = Color(0xFF00E5FF).copy(0.2f),
                         contentColor = Color(0xFF00E5FF),
+                        fontSize = 11.sp
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    LuxeButton(
+                        text = "🔋 BATERÍA / SEGUNDO PLANO",
+                        onClick = {
+                            triggerUiSound("switch")
+                            onPendingDialogChange(RadioDialogType.BATTERY_CHECK, null)
+                        },
+                        enabled = true,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).wrapContentHeight(),
+                        containerColor = LuxeColors.Green.copy(0.18f),
+                        contentColor = LuxeColors.Green,
                         fontSize = 11.sp
                     )
 

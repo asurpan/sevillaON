@@ -532,26 +532,46 @@
         (function() {
             const isFile = window.location.protocol === 'file:';
             const urlParams = new URLSearchParams(window.location.search);
-            const v = urlParams.get('v') || Date.now();
+            const v = urlParams.get('v') || '94';
             const script = document.createElement('script');
             script.src = isFile ? 'webApp.js' : ('webApp.js?v=' + v);
 
-            // 🛡️ GARANTÍA DE ELIMINACIÓN DE LOADER (EVITA BUCLE)
+            let loaderHidden = false;
             function removeLoader() {
+                if (loaderHidden) return;
+                loaderHidden = true;
                 const loader = document.getElementById('app-loader');
                 if (loader) {
                     loader.style.opacity = '0';
-                    setTimeout(() => { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 200);
+                    setTimeout(() => { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 250);
                 }
                 checkAutoLaunchNative();
             }
 
+            // Expuesto para que Compose oculte el loader exactamente tras montar el primer frame
+            window.hideAppLoader = removeLoader;
+
+            // Mensaje informativo si la primera descarga de WASM/JS tarda
+            setTimeout(() => {
+                if (!loaderHidden) {
+                    const msg = document.querySelector('#app-loader p');
+                    if (msg) msg.textContent = 'CARGANDO MOTOR DE RADIO (PRIMERA VEZ)...';
+                }
+            }, 4000);
+
             script.onload = () => {
-                setTimeout(removeLoader, 400);
+                // Respaldo si Compose no llamase a hideAppLoader por algún motivo
+                setTimeout(removeLoader, 5000);
             };
 
-            // Temp de seguridad máxima (1.2s max)
-            setTimeout(removeLoader, 1200);
+            script.onerror = () => {
+                const msg = document.querySelector('#app-loader p');
+                if (msg) msg.textContent = 'ERROR DE RED. RECARGA LA PÁGINA PARA REINTENTAR.';
+                setTimeout(removeLoader, 2500);
+            };
+
+            // Límite de seguridad absoluto (18s)
+            setTimeout(removeLoader, 18000);
 
             document.body.appendChild(script);
 

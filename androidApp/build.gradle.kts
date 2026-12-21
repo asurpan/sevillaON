@@ -39,8 +39,8 @@ android {
         applicationId = "com.sagon.on"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 93
-        versionName = "93.Full"
+        versionCode = 94
+        versionName = "94.Full"
 
         val localProps = Properties()
         val localPropsFile = rootProject.file("local.properties")

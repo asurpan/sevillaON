@@ -1,7 +1,7 @@
 # ESTADO_PROYECTO.md — ON AIR SPAIN / GLOBAL
 
-**Última actualización:** 2026-12-10  
-**Estado general:** Remediación integral completada y verificada (`versionCode = 93`, `versionName = "93.Full"`). Compilaciones `:androidApp:assembleDebug`, `:webApp:jsBrowserDevelopmentExecutableDistribution` y `:webApp:compileProductionExecutableKotlinJs` exitosas.
+**Última actualización:** 2026-12-21  
+**Estado general:** Remediación y re-auditoría integral completadas (`versionCode = 94`, `versionName = "94.Full"`). Compilaciones `:androidApp:assembleDebug` y `:webApp:compileProductionExecutableKotlinJs` exitosas.
 
 ---
 
@@ -14,40 +14,45 @@
 - **Widget táctico (`RadioWidgetProvider.kt`)**: Diseño Glassmorphism y botón PTT neón cian actualizado desde `onCityChange` y `onChannelChange`.
 - **Copy para X / Selector de compartir (`RadioDialogs.kt` / `App.kt`)**: Recorte de debates (`take(87)`) y selector `INVITE` vs `DEBATE`.
 - **IA Táctica (`GeminiRadioService.kt`)**: Open-Meteo + RSS Tráfico + Gemini con caché y failover.
+- **Escudo de Volumen (`MainActivity.kt`)**: `dispatchKeyEvent` reservando `VOLUME_UP`/`VOLUME_DOWN` para `STREAM_MUSIC`.
+- **Banner AdMob (`MainActivity.kt`)**: ID de prueba oficial en `BuildConfig.DEBUG` y real en Release.
 
 ---
 
-## 2. Últimos cambios quirúrgicos aplicados
-1. **Motor WebRTC y Voz Entrante/Saliente (`ManosLibres.kt`, `RadioAudioManager.kt`, `MainActivity.kt`, `RadioService.kt`)**:
-   - Desbloqueo global de audio (`pointerdown`/`touchstart`/`click`/`keydown`) para superar restricciones de autoplay en auto-login.
-   - Cadena DSP natural de estudio en RX (`lowpass` Butterworth `6200..4200 Hz` + `highpass` `95..140 Hz` + presencia vocal `2400 Hz` + compresor suave) y TX limpio con `noiseSuppression: true`, `sensorGain = 1.8` y compresor sin saturación.
-   - `manosLibres_requestMic()` reinyecta pista al instante con `window.updatePeerSenders()`.
-   - Limpieza automática de llamadas WebRTC "zombie" en `setupCallStream` (timeout de 12s sin stream remoto + monitoreo `iceconnectionstatechange` + backoff 5–8s).
-   - `updateRemotePriorities()` respeta `blockedUsers`, balancea ganancia RX (`1.35`) y emite `dispatch_rx_voice`.
-   - Watchdog TTS de 20s en JS y manejo de `TextToSpeech.ERROR` en `MainActivity.kt` para evitar bloqueos de `isControlSpeaking`.
-   - `RadioService.kt` protege `FOREGROUND_SERVICE_TYPE_MICROPHONE` en Android 14+ (fallback a `mediaPlayback` si falta permiso) y `MainActivity.kt` lo promueve al concederse `RECORD_AUDIO`.
-2. **Sesiones, Canales, Salas y UI (`main.kt`, `RadioNetworkManager.kt`, `RadioPersistence.kt`, `App.kt`, `Screens.kt`, `Models.kt`, `Components.kt`, `RadioDialogs.kt`)**:
-   - `doConnect()` sincroniza `channel` y `subtone`, destruye la sesión PeerJS previa si cambia el indicativo restaurado por hardware y reconecta ante `disconnected`.
-   - Eliminado el bloqueo de sala cuando hay conflicto de indicativo (aviso limitado a cada 30s sin vaciar `remoteUsersState`).
-   - Mutaciones de `remoteUsersState` / `chatMessagesState` solo cuando cambian; `onBlockUser` conectado a `win.app.blockedUsers`; listeners Firebase `users` sin duplicados.
-   - Corregido doble `onStateChange` en botones de cambio de canal de `Screens.kt` y typo `"🇵🇦 PANAMÁ"` en `Models.kt`.
-   - Eliminada cascada simultánea de 3 diálogos en `App.kt` y sustituidas alturas fijas de botones por `.defaultMinSize(...).wrapContentHeight()`.
-3. **Instalabilidad, Compatibilidad, PWA, AdMob y Backend (`AndroidManifest.xml`, `libs.versions.toml`, `MainActivity.kt`, `manifest.json`, `sw.js`, `index.html`, `Platform.js.kt`, `functions/index.js`)**:
-   - Bajado `android-minSdk` a `26` (Android 8.0+).
-   - Retirados permisos invasivos/no usados (`TRANSMIT_IR`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `MANAGE_OWN_CALLS`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`) y el servicio `RadioConnectionService` exportado.
-   - Caché `LOAD_DEFAULT` en WebView con fallback automático a `file:///android_asset/index.html` si falla la carga remota.
-   - Banner AdMob en `MainActivity.kt` con ID oficial de prueba en `BuildConfig.DEBUG` (`ca-app-pub-3940256099942544/6300978111`) y ID real en Release (`ca-app-pub-7866520163126353/3425068246`).
-   - Activada instalación PWA (`prefer_related_applications: false`, registro de `sw.js` sin `./version.json` roto, interceptación segura `GET` same-origin) y eliminada la expulsión forzada a Play Store en móvil web (`Platform.js.kt`).
-   - Auto-limpieza de `/private_inbox/{targetNick}/{msgId}` tras envío push en `functions/index.js`.
+## 2. Últimos cambios quirúrgicos aplicados (2026-12-21)
+1. **WebRTC, TURN y Audio Garantizado (`main.kt`, `RadioAudioManager.kt`, `ManosLibres.kt`)**:
+   - Eliminados los 5 servidores TURN muertos (`openrelay.metered.ca` → blackhole `192.0.2.1`) y STUNs redundantes; sustituidos por STUNs verificados (`stun.l.google.com:19302`, `stun1.l.google.com:19302`, `stun.cloudflare.com:3478`, `stun.relay.metered.ca:80`) con carga opcional dinámica de TURN desde Firebase RTDB (`/config/iceServers` o `{ meteredUrl: "..." }`, caché 10 min, timeout 1.1s).
+   - `window.getStream()` inicializa `initAudio()` antes de devolver stream para evitar llamadas `recvonly`/nulas.
+   - Reconexión bidireccional de respaldo a los 12s (`peerFirstSeenMs`) y limpieza automática de llamadas obsoletas al cambiar de ciudad o subtono (estrictamente acotado por ciudad y subtono).
+   - Fallback `<audio>` garantizado (`attachRemoteStreamToDsp` + `updateRemotePriorities` + `wakeUpAudioEngine`): solo baja el volumen del elemento `<audio>` a `0.001` cuando WebAudio `ctx.state === 'running'` y el nodo DSP está conectado; en caso contrario reproduce directamente respetando `currentMasterGain` (incluido silencio explícito `0`).
+   - Eliminada la condición de carrera `RECORD_AUDIO` + `WebChromeClient` (`isRequestingAudioPermission`, `hasMicrophonePermission()`, `onNativeMicPermissionResult`).
+   - Diagnóstico visible en PTT si el permiso de micrófono está denegado y corrección del icono 404 (`favicon.ico` → `logo.png`) en `MediaMetadata`.
+2. **Arranque, Loader y PWA (`index.html`, `sw.js`)**:
+   - `#app-loader` sincronizado con Compose vía `window.hideAppLoader()` (mensaje informativo a los 4s y seguridad a los 18s).
+   - Reemplazado cache-buster `Date.now()` por versión fija `?v=94`.
+   - `sw.js` actualizado a `on-air-spain-v6`, precaché de `./skiko.wasm` y limpieza de cachés antiguas en `activate`.
+3. **Onboarding, Salas Activas y Radar (`main.kt`, `App.kt`, `RadioDialogs.kt`, `Screens.kt`)**:
+   - `initFirebaseListener()` ejecutado desde el arranque para mostrar usuarios reales en `WelcomeScreen`.
+   - Corregido el bug del banner radar en `Screens.kt`: `main.kt` ahora conserva usuarios públicos de otras ciudades en `remoteUsersState` manteniendo llamadas WebRTC, chimes y TX/RX estrictamente aislados por ciudad + subtono.
+   - Eliminada la cascada automática de popups (Batería / Widget) al entrar por primera vez; añadido botón `"🔋 BATERÍA / SEGUNDO PLANO"` (`RadioDialogType.BATTERY_CHECK`) dentro de `SETTINGS`.
+   - Añadidos contadores `"X EN VIVO"` y ordenación de salas activas en `SELECT_CITY`; texto del banner radar generalizado a `"ESTACIONES EN LÍNEA"`.
+4. **Limpieza Android y Seguridad (`AndroidManifest.xml`, `MainActivity.kt`, `RadioMeshModule.kt`, `androidApp/build.gradle.kts`)**:
+   - Retirados permisos innecesarios de ubicación y Wi-Fi (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`) y todo el código muerto de escáner/auditoría Wi-Fi en `MainActivity.kt`.
+   - Protegido `RadioMeshModule.kt` (`discoverPeers` / `stopPeerDiscovery`) con `try/catch (SecurityException)`.
+   - Bump a `versionCode = 94` / `versionName = "94.Full"`.
 
 ---
 
 ## 3. Verificación realizada
-- `:androidApp:assembleDebug` -> **BUILD SUCCESSFUL** (ejecuta `:webApp:jsBrowserDevelopmentExecutableDistribution` + `copyWebAssets` + compilación APK Debug).
+- `:androidApp:assembleDebug` -> **BUILD SUCCESSFUL** (incluye `:webApp:jsBrowserDevelopmentExecutableDistribution` + `copyWebAssets` con `skiko.wasm`).
 - `:webApp:compileProductionExecutableKotlinJs` -> **BUILD SUCCESSFUL**.
+- Auditoría `grep`: 0 referencias restantes en código a `openrelay.metered.ca`, `favicon.ico`, `sendWifiListToJs`, `verifyWifiCredential`, `startWifiSecurityScan`, `tryWifiAuditConnect`, `getWifiVariance` ni permisos `ACCESS_FINE_LOCATION` / `ACCESS_WIFI_STATE` en el manifest/código (solo texto informativo pendiente de revisar en `privacy.html`).
+- `studio_analyze_file` en `main.kt`, `RadioAudioManager.kt`, `ManosLibres.kt`, `App.kt`, `RadioDialogs.kt` y `MainActivity.kt`: **0 errores**.
 
 ---
 
 ## 4. Siguiente paso
-- Probar audio en vivo entre 2 dispositivos (Android + Web/PWA) validando entrada directa a sala, PTT/VOX, cambio de canal/subtono y recepción tras bloqueo de pantalla.
-- Desplegar `functions/index.js` a Firebase Functions (`firebase deploy --only functions`) si aplica en el entorno de producción.
+- Subir cambios a GitHub para desplegar automáticamente la web PWA (`webApp.js`, `index.html`, `sw.js`).
+- Compilar el Release `.aab` (`versionCode = 94`) y subirlo a Google Play Console para publicar la limpieza de permisos y corrección de micrófono en Android.
+- **Opcional recomendado para voz en 4G/CGNAT:** añadir un endpoint/credenciales gratuitas de Metered.ca TURN (20 GB/mes) en Firebase RTDB `/config/iceServers` (`{ "meteredUrl": "https://TU_APP.metered.live/api/v1/turn/credentials?apiKey=..." }`).
+- Probar en vivo entre 2 terminales (Android + Web/PWA) y actualizar el párrafo de ubicación opcional en `privacy.html` si ya no se solicita GPS.

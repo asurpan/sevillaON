@@ -23,6 +23,11 @@ object ManosLibres {
                     return Promise.resolve(true);
                 }
                 if (window.app.isRequestingMic) return Promise.resolve(false);
+                try {
+                    if (window.AndroidApp && window.AndroidApp.hasMicrophonePermission && !window.AndroidApp.hasMicrophonePermission()) {
+                        return Promise.resolve(false);
+                    }
+                } catch(e) {}
                 window.app.isRequestingMic = true;
 
                 if (!window.app.ctx && window.initAudio && !window.app.isInitializingAudio) {
@@ -77,7 +82,15 @@ object ManosLibres {
                     if (window.updatePeerSenders) try { window.updatePeerSenders(); } catch(e){}
                     
                     return true;
-                }).catch(function(err) { window.app.isRequestingMic = false; return false; });
+                }).catch(function(err) {
+                    window.app.isRequestingMic = false;
+                    if (window.app.diag) {
+                        window.app.diag.micPermission = "denied";
+                        window.app.diag.lastError = (err && (err.name || err.message)) || "mic_error";
+                    }
+                    console.warn("🎙️ Error de acceso al micrófono:", err);
+                    return false;
+                });
             };
 
             var lastDispatchedLevel = -1.0;

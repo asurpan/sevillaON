@@ -134,15 +134,7 @@ fun App(
         }
     }
 
-    // 🛡️ DETECCIÓN AUTOMÁTICA DE AHORRO DE BATERÍA AL ENTRAR EN LA RADIO (sin pisar otros diálogos)
-    LaunchedEffect(screenState, radioState.hasAcceptedMicExplain) {
-        if (screenState == Screen.RadioCB && radioState.hasAcceptedMicExplain) {
-            delay(1800)
-            if (!showNotificationConsent && !showPrivacy && pendingDialog == null && onBatteryCheckRequest()) {
-                showBatteryWarning = true
-            }
-        }
-    }
+    // 🛡️ El diagnóstico de batería/segundo plano está disponible en Ajustes (sin interrumpir la entrada)
 
     // 🛡️ AUTO-DISMISS PARA NOTIFICACIONES LOCALES
     LaunchedEffect(localNotification) {
@@ -202,24 +194,7 @@ fun App(
         }
     }
 
-    LaunchedEffect(screenState, radioState.hasAcceptedMicExplain) {
-        if (screenState == Screen.RadioCB && !radioState.hasAcceptedMicExplain) {
-            delay(2000)
-            if (!showBatteryWarning && !showPrivacy && pendingDialog == null) {
-                showNotificationConsent = true
-            }
-        }
-    }
-
-    LaunchedEffect(screenState, radioState.hasPromptedWidgetPin, radioState.hasAcceptedMicExplain, showBatteryWarning, showNotificationConsent) {
-        val isNativeAndroid = getPlatform().name.contains("OnAirSpainNative", ignoreCase = true)
-        if (isNativeAndroid && screenState == Screen.RadioCB && !radioState.hasPromptedWidgetPin && radioState.hasAcceptedMicExplain && !showBatteryWarning && !showNotificationConsent && !showPrivacy) {
-            delay(4000)
-            if (pendingDialog == null && !showBatteryWarning && !showNotificationConsent && !showPrivacy) {
-                pendingDialog = RadioDialogType.WIDGET_PROMPT
-            }
-        }
-    }
+    // 🛡️ Sin cascada automática de popups (Batería / Widget) al entrar por primera vez; accesibles desde Ajustes.
 
     LaunchedEffect(chatMessages.size) {
         if (chatMessages.isNotEmpty()) {
@@ -320,14 +295,12 @@ fun App(
                             radioState = newState
                             onStateSave(newState)
                             onNotificationPermissionRequest()
-                            if (onBatteryCheckRequest()) showBatteryWarning = true
                         },
                         onDismiss = { 
                             showNotificationConsent = false
                             val newState = radioState.copy(hasAcceptedMicExplain = true)
                             radioState = newState
                             onStateSave(newState)
-                            if (onBatteryCheckRequest()) showBatteryWarning = true
                         }
                     )
                 }
@@ -427,9 +400,14 @@ fun App(
                             },
                             onPlaySound = onPlaySound,
                             pendingDialog = pendingDialog,
-                            onPendingDialogChange = { dialog, payload -> 
-                                pendingDialog = dialog
-                                if (payload != null) channelToDelete = payload
+                            onPendingDialogChange = { dialog, payload ->
+                                if (dialog == RadioDialogType.BATTERY_CHECK) {
+                                    pendingDialog = null
+                                    showBatteryWarning = true
+                                } else {
+                                    pendingDialog = dialog
+                                    if (payload != null) channelToDelete = payload
+                                }
                             }
                         )
                     }
@@ -511,9 +489,14 @@ fun App(
                             onNotification = { localNotification = it },
                             onLogoutConfirm = onLogout,
                             onMic = { a, p -> onMicEnable(a, radioState.isRogerBeepEnabled, p) },
-                            onPendingDialogChange = { dialog, payload -> 
-                                pendingDialog = dialog
-                                if (payload != null) channelToDelete = payload
+                            onPendingDialogChange = { dialog, payload ->
+                                if (dialog == RadioDialogType.BATTERY_CHECK) {
+                                    pendingDialog = null
+                                    showBatteryWarning = true
+                                } else {
+                                    pendingDialog = dialog
+                                    if (payload != null) channelToDelete = payload
+                                }
                             },
                             onNickChange = { nick = it },
                             onReport = onReport,

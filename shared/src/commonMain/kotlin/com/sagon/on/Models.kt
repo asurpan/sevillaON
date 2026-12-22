@@ -176,7 +176,7 @@ data class RadioState(
     val blockedUsers: Set<String> = emptySet(), 
     val isPttLatched: Boolean = false,
     val isEcoMode: Boolean = false,
-    val squelch: Float = 0.90f,
+    val squelch: Float = 0.25f,
     val rfGain: Float = 0.50f,
     val veteranPower: Float = 0.02f, // 1W Inicial para Novatos (0.02 * 50W = 1W)
     val isInterfaceLocked: Boolean = false, 

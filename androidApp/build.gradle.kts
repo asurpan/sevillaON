@@ -110,7 +110,18 @@ android {
 
 val copyWebAssets = tasks.register<Copy>("copyWebAssets") {
     dependsOn(":webApp:jsBrowserDevelopmentExecutableDistribution")
-    from(project(":webApp").layout.buildDirectory.dir("dist/js/developmentExecutable"))
+    from(project(":webApp").layout.buildDirectory.dir("dist/js/developmentExecutable")) {
+        exclude(
+            "banner_v2.jpg",
+            "banner_v3.jpg",
+            "walkie_chassis.png",
+            "skikod8.mjs",
+            "privacy.html",
+            "robots.txt",
+            "sitemap.xml",
+            "google9312739a0adb99dd.html"
+        )
+    }
     from(rootDir.resolve("index.html"))
     from(rootDir.resolve("logo.png"))
     from(rootDir.resolve("manifest.json"))

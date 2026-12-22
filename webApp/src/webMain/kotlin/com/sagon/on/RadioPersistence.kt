@@ -62,7 +62,7 @@ object RadioPersistence {
                 isDiscreteModeEnabled = localStorage.getItem("disMode") == "true",
                 isChatMuted = localStorage.getItem("chatMuted") == "true",
                 isNotificationsEnabled = localStorage.getItem("notifsActive")?.toBoolean() ?: true,
-                squelch = localStorage.getItem("squelch")?.toFloatOrNull() ?: 0.90f,
+                squelch = localStorage.getItem("squelch")?.toFloatOrNull() ?: 0.25f,
                 systemVolume = initialSysVol,
                 hasAcceptedMicExplain = hasMicExplain,
                 backgroundStyle = bgStyle,

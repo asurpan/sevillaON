@@ -44,17 +44,19 @@
 ---
 
 ## 3. Verificación realizada
+- **QRM audible en primera apertura (`2026-12-22`):** `squelch` por defecto cambiado de `0.90f` a `0.25f` (`rfGain = 0.50f`) en `Models.kt` y `RadioPersistence.kt`; `window.setNoiseVolume` ahora se registra antes de `initAudio()` y aplica `currentNoiseTarget` al iniciar/reanudar el `AudioContext` en `RadioAudioManager.kt`.
+- **Optimización segura de assets Android (`2026-12-22`):** excluidos 8 archivos no usados/SEO de `copyWebAssets` y eliminadas sus copias en `androidApp/src/main/assets/` (`banner_v2.jpg`, `banner_v3.jpg`, `walkie_chassis.png`, `skikod8.mjs`, `privacy.html`, `robots.txt`, `sitemap.xml`, `google9312739a0adb99dd.html`). `6e23e5428398b92da386.wasm` se conserva porque `webApp.js` lo referencia explícitamente.
 - `:androidApp:assembleDebug` -> **BUILD SUCCESSFUL** (incluye `:webApp:jsBrowserDevelopmentExecutableDistribution` + `copyWebAssets` con `skiko.wasm`).
-- `:androidApp:bundleRelease` -> **BUILD SUCCESSFUL** (`2026-12-22`, `androidApp/build/outputs/bundle/release/androidApp-release.aab`, `27,9 MB`, `minifyReleaseWithR8` y `lintVitalRelease` en verde). **Nota:** al no existir `keystore.properties` ni `androidApp/release.keystore`, este artefacto usa firma `debug` de respaldo y **no** debe subirse sin firmar con la clave de subida de Play Store.
-- `:webApp:compileProductionExecutableKotlinJs` -> **BUILD SUCCESSFUL**.
+- `:androidApp:bundleRelease` -> **BUILD SUCCESSFUL** (`2026-12-22`, `androidApp/build/outputs/bundle/release/androidApp-release.aab`, `25,94 MB` frente a `27,90 MB` previos; `base/assets` `17,32 MB` frente a `19,28 MB`; `minifyReleaseWithR8` y `lintVitalRelease` en verde). **Nota:** al no existir `keystore.properties` ni `androidApp/release.keystore`, este artefacto usa firma `debug` de respaldo y **no** debe subirse sin firmar con la clave de subida de Play Store.
+- `:webApp:compileProductionExecutableKotlinJs` -> **BUILD SUCCESSFUL** (`jsBrowserProductionWebpack` se detuvo en local tras >14 min por minificación Terser sobre el bundle Compose JS).
 - Auditoría `grep`: 0 referencias restantes en código a `openrelay.metered.ca`, `favicon.ico`, `sendWifiListToJs`, `verifyWifiCredential`, `startWifiSecurityScan`, `tryWifiAuditConnect`, `getWifiVariance` ni permisos `ACCESS_FINE_LOCATION` / `ACCESS_WIFI_STATE` en el manifest/código.
 - `privacy.html` actualizado (`2026-12-22`) en inglés y español para reflejar que **NO** se solicitan permisos de GPS ni ubicación precisa (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`), además de limpiar marcadores `**` y comillas invertidas en HTML.
-- `studio_analyze_file` en `main.kt`, `RadioAudioManager.kt`, `ManosLibres.kt`, `App.kt`, `RadioDialogs.kt` y `MainActivity.kt`: **0 errores**.
+- `studio_analyze_file` en `Models.kt`, `RadioPersistence.kt`, `main.kt`, `RadioAudioManager.kt`, `ManosLibres.kt`, `App.kt`, `RadioDialogs.kt` y `MainActivity.kt`: **0 errores**.
 
 ---
 
 ## 4. Siguiente paso
-- Hacer commit y push de `privacy.html` y `ESTADO_PROYECTO.md` a `main` para actualizar la política de privacidad desplegada en GitHub Pages (`deploy.yml`). El código v94 (`d2e257c`) ya está sincronizado con `origin/main`.
 - Configurar `keystore.properties` (o variables de entorno `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y regenerar/firmar el `.aab` Release (`versionCode = 94`) para subirlo a Google Play Console.
+- **Reducción adicional opcional del `.aab` (~6,9 MB):** confirmar si las imágenes sin referencias en `shared/src/commonMain/composeResources/drawable/` (`mapa_nacional.png`, `hero_city.png`, `senderismo.webp`, `montana.webp`, `moto.webp`, `ciclismo.webp`, `socorrista.webp`) pueden eliminarse.
 - **Opcional recomendado para voz en 4G/CGNAT:** añadir un endpoint/credenciales gratuitas de Metered.ca TURN (20 GB/mes) en Firebase RTDB `/config/iceServers` (`{ "meteredUrl": "https://TU_APP.metered.live/api/v1/turn/credentials?apiKey=..." }`).
 - Probar en vivo entre 2 terminales (Android + Web/PWA).

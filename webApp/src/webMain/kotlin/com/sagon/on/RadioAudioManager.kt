@@ -31,6 +31,17 @@ object RadioAudioManager {
                 outputDevice: "default"
             };
 
+            window.app.currentNoiseTarget = window.app.currentNoiseTarget || 0;
+
+            window.setNoiseVolume = function(v) {
+                var target = (v <= 0) ? 0 : (v * 0.22);
+                window.app.currentNoiseTarget = target;
+                if (!window.app.noise || !window.app.ctx || window.app.isTransmittingInternal || window.app.isBeeping) return;
+                var now = window.app.ctx.currentTime;
+                // 🛡️ RAMPA SUAVE EXPONENCIAL (50ms): Elimina chasquidos y clicks al deslizar el Squelch
+                window.app.noise.gain.setTargetAtTime(target, now, 0.05);
+            };
+
             // 🚀 RE-ARMADO INSTANTÁNEO DE TARJETA Y MOTOR AL VOLVER DEL SEGUNDO PLANO
             window.wakeUpAudioEngine = function() {
                 try {
@@ -68,6 +79,14 @@ object RadioAudioManager {
                     if (window.app.txGate && window.app.txGate.gain) {
                         try {
                             window.app.txGate.gain.setValueAtTime(window.app.pttStateInternal ? 1.2 : 0, now);
+                        } catch(e){}
+                    }
+
+                    if (window.app.noise && window.app.noise.gain) {
+                        try {
+                            var noiseTarget = (window.app.pttStateInternal || window.app.isBeeping || window.app.lastDispatchedRxVoice) ? 0 : (window.app.currentNoiseTarget || 0);
+                            window.app.noise.gain.cancelScheduledValues(now);
+                            window.app.noise.gain.setTargetAtTime(noiseTarget, now, 0.05);
                         } catch(e){}
                     }
 
@@ -358,14 +377,9 @@ object RadioAudioManager {
                     window.app.noise.connect(window.app.filter); 
                     noiseSource.start();
 
-                    window.setNoiseVolume = function(v) {
-                        if (!window.app.noise || window.app.isTransmittingInternal) return;
-                        var now = window.app.ctx.currentTime;
-                        var target = (v <= 0) ? 0 : (v * 0.22);
-                        window.app.currentNoiseTarget = target; 
-                        // 🛡️ RAMPA SUAVE EXPONENCIAL (50ms): Elimina chasquidos y clicks al deslizar el Squelch
-                        window.app.noise.gain.setTargetAtTime(target, now, 0.05);
-                    };
+                    if (window.app.currentNoiseTarget > 0 && !window.app.isTransmittingInternal && !window.app.isBeeping) {
+                        window.app.noise.gain.setTargetAtTime(window.app.currentNoiseTarget, window.app.ctx.currentTime, 0.08);
+                    }
 
                     window.setMasterVolume = function(v) {
                         if (!window.app || !window.app.masterOut) return;

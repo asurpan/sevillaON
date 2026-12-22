@@ -1,7 +1,7 @@
 # ESTADO_PROYECTO.md — ON AIR SPAIN / GLOBAL
 
-**Última actualización:** 2026-12-21  
-**Estado general:** Remediación y re-auditoría integral completadas (`versionCode = 94`, `versionName = "94.Full"`). Compilaciones `:androidApp:assembleDebug` y `:webApp:compileProductionExecutableKotlinJs` exitosas.
+**Última actualización:** 2026-12-22  
+**Estado general:** Remediación y re-auditoría integral completadas (`versionCode = 94`, `versionName = "94.Full"`). Código v94 ya integrado y sincronizado en `origin/main` (`d2e257c`). Compilaciones `:androidApp:assembleDebug`, `:androidApp:bundleRelease` (sin firma release real aún) y `:webApp:compileProductionExecutableKotlinJs` exitosas.
 
 ---
 
@@ -45,14 +45,16 @@
 
 ## 3. Verificación realizada
 - `:androidApp:assembleDebug` -> **BUILD SUCCESSFUL** (incluye `:webApp:jsBrowserDevelopmentExecutableDistribution` + `copyWebAssets` con `skiko.wasm`).
+- `:androidApp:bundleRelease` -> **BUILD SUCCESSFUL** (`2026-12-22`, `androidApp/build/outputs/bundle/release/androidApp-release.aab`, `27,9 MB`, `minifyReleaseWithR8` y `lintVitalRelease` en verde). **Nota:** al no existir `keystore.properties` ni `androidApp/release.keystore`, este artefacto usa firma `debug` de respaldo y **no** debe subirse sin firmar con la clave de subida de Play Store.
 - `:webApp:compileProductionExecutableKotlinJs` -> **BUILD SUCCESSFUL**.
-- Auditoría `grep`: 0 referencias restantes en código a `openrelay.metered.ca`, `favicon.ico`, `sendWifiListToJs`, `verifyWifiCredential`, `startWifiSecurityScan`, `tryWifiAuditConnect`, `getWifiVariance` ni permisos `ACCESS_FINE_LOCATION` / `ACCESS_WIFI_STATE` en el manifest/código (solo texto informativo pendiente de revisar en `privacy.html`).
+- Auditoría `grep`: 0 referencias restantes en código a `openrelay.metered.ca`, `favicon.ico`, `sendWifiListToJs`, `verifyWifiCredential`, `startWifiSecurityScan`, `tryWifiAuditConnect`, `getWifiVariance` ni permisos `ACCESS_FINE_LOCATION` / `ACCESS_WIFI_STATE` en el manifest/código.
+- `privacy.html` actualizado (`2026-12-22`) en inglés y español para reflejar que **NO** se solicitan permisos de GPS ni ubicación precisa (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`), además de limpiar marcadores `**` y comillas invertidas en HTML.
 - `studio_analyze_file` en `main.kt`, `RadioAudioManager.kt`, `ManosLibres.kt`, `App.kt`, `RadioDialogs.kt` y `MainActivity.kt`: **0 errores**.
 
 ---
 
 ## 4. Siguiente paso
-- Subir cambios a GitHub para desplegar automáticamente la web PWA (`webApp.js`, `index.html`, `sw.js`).
-- Compilar el Release `.aab` (`versionCode = 94`) y subirlo a Google Play Console para publicar la limpieza de permisos y corrección de micrófono en Android.
+- Hacer commit y push de `privacy.html` y `ESTADO_PROYECTO.md` a `main` para actualizar la política de privacidad desplegada en GitHub Pages (`deploy.yml`). El código v94 (`d2e257c`) ya está sincronizado con `origin/main`.
+- Configurar `keystore.properties` (o variables de entorno `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y regenerar/firmar el `.aab` Release (`versionCode = 94`) para subirlo a Google Play Console.
 - **Opcional recomendado para voz en 4G/CGNAT:** añadir un endpoint/credenciales gratuitas de Metered.ca TURN (20 GB/mes) en Firebase RTDB `/config/iceServers` (`{ "meteredUrl": "https://TU_APP.metered.live/api/v1/turn/credentials?apiKey=..." }`).
-- Probar en vivo entre 2 terminales (Android + Web/PWA) y actualizar el párrafo de ubicación opcional en `privacy.html` si ya no se solicita GPS.
+- Probar en vivo entre 2 terminales (Android + Web/PWA).
